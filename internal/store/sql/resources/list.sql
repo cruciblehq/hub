@@ -1,17 +1,19 @@
--- Lists all resources in a namespace with summary statistics.
+-- Lists one page of the resources in a namespace.
 --
--- Returns resource metadata with counts and latest version information. Used
--- for ResourceList responses and Namespace.resources field.
+-- Returns resource metadata with release counts and the version of the highest
+-- public release. Resources are ordered by name. The page starts after the given
+-- name, which is empty for the first page, and holds at most the given number
+-- of rows.
 SELECT 
-    resources.name,
-    resources.type,
-    resources.description,
-    resources.created_at,
-    resources.updated_at,
-    COUNT(DISTINCT versions.string) as version_count,
-    MAX(versions.string) as latest_version
+    namespace,
+    name,
+    type,
+    description,
+    latest_version,
+    (SELECT COUNT(*) FROM releases WHERE releases.namespace = resources.namespace AND releases.resource = resources.name) AS release_count,
+    created_at,
+    updated_at
 FROM resources
-LEFT JOIN versions ON versions.namespace = resources.namespace AND versions.resource = resources.name
-WHERE resources.namespace = ?
-GROUP BY resources.name, resources.type, resources.description, resources.created_at, resources.updated_at
-ORDER BY resources.name;
+WHERE namespace = ? AND name > ?
+ORDER BY name
+LIMIT ?;

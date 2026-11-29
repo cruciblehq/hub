@@ -7,12 +7,17 @@ import (
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
-// Lists all namespaces.
+// Lists one page of namespaces.
 //
-// Returns a list of all existing namespaces in the registry. The list order is
-// implementation-dependent and may be empty if no namespaces exist.
+// The cursor and limit query parameters select the page. Namespaces are
+// ordered by name. A page that is not valid fails with a bad request.
 func (h *Handler) listNamespaces(w http.ResponseWriter, r *http.Request) {
-	list, err := h.registry.ListNamespaces(r.Context())
+	page, err := parsePage(r)
+	if err != nil {
+		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		return
+	}
+	list, err := h.registry.ListNamespaces(r.Context(), page)
 	if err != nil {
 		h.failWithError(w, r, err)
 		return
@@ -20,34 +25,33 @@ func (h *Handler) listNamespaces(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, registry.MediaTypeNamespaceList, registry.BodyFormat, http.StatusOK, list)
 }
 
-// Creates a new namespace.
+// Creates the namespace the path names.
 //
-// Namespace names may include lowercase letters (a–z), digits (0–9), and
-// hyphens (-), must start and end with an alphanumeric character, and must not
-// exceed 63 characters. Returns an error if a namespace with the given name
-// already exists.
+// The body is a [registry.NamespaceInfo]. Answers 201 with the namespace and
+// its path in the Location header. Fails if the namespace exists or its name
+// is not valid.
 func (h *Handler) createNamespace(w http.ResponseWriter, r *http.Request) {
+	namespace := r.PathValue(registry.ParamNamespace)
 	var info registry.NamespaceInfo
 	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceInfo, registry.BodyFormat, &info); err != nil {
 		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	ns, err := h.registry.CreateNamespace(r.Context(), info)
+	ns, err := h.registry.CreateNamespace(r.Context(), namespace, info)
 	if err != nil {
 		h.failWithError(w, r, err)
 		return
 	}
 
-	path := registry.NamespacePath(ns.Name)
-	w.Header().Set("Location", path)
+	w.Header().Set(httpx.HeaderLocation, registry.NamespacePath(ns.Name))
 	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusCreated, ns)
 }
 
-// Retrieves namespace metadata and resource summaries.
+// Retrieves namespace metadata.
 //
-// Returns namespace information along with lightweight summaries of all
-// contained resources. Returns an error if the namespace does not exist.
+// Returns the namespace with its resource count. Returns an error if the
+// namespace does not exist.
 func (h *Handler) readNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	ns, err := h.registry.ReadNamespace(r.Context(), namespace)
@@ -58,20 +62,19 @@ func (h *Handler) readNamespace(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
 }
 
-// Updates mutable namespace metadata.
+// Changes the description of a namespace.
 //
-// Immutable identifiers cannot be changed. Updating metadata does not affect
-// contained resources or their timestamps. Returns an error if the namespace
-// does not exist.
+// The name cannot change. Updating does not affect contained resources or their
+// timestamps. Returns an error if the namespace does not exist.
 func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
-	var info registry.NamespaceInfo
-	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceInfo, registry.BodyFormat, &info); err != nil {
+	var update registry.NamespaceUpdate
+	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceUpdate, registry.BodyFormat, &update); err != nil {
 		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	ns, err := h.registry.UpdateNamespace(r.Context(), namespace, info)
+	ns, err := h.registry.UpdateNamespace(r.Context(), namespace, update)
 	if err != nil {
 		h.failWithError(w, r, err)
 		return
@@ -81,8 +84,8 @@ func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 
 // Permanently deletes a namespace.
 //
-// Namespaces cannot be deleted if they contain any resources. The operation is
-// idempotent and succeeds if the namespace does not exist.
+// A namespace that has resources cannot be deleted. Deleting a namespace that
+// does not exist fails.
 func (h *Handler) deleteNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	if err := h.registry.DeleteNamespace(r.Context(), namespace); err != nil {

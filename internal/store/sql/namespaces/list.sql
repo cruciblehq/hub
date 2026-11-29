@@ -1,12 +1,14 @@
--- Lists all namespaces with their resource counts.
+-- Lists one page of namespaces with their resource counts.
 --
--- Returns namespace metadata and counts of resources within each namespace.
+-- Namespaces are ordered by name. The page starts after the given name, which
+-- is empty for the first page, and holds at most the given number of rows.
 SELECT 
-    namespaces.name,
-    namespaces.description,
-    namespaces.created_at,
-    COUNT(resources.name) as resource_count
+    name,
+    description,
+    (SELECT COUNT(*) FROM resources WHERE resources.namespace = namespaces.name) AS resource_count,
+    created_at,
+    updated_at
 FROM namespaces
-LEFT JOIN resources ON resources.namespace = namespaces.name
-GROUP BY namespaces.name, namespaces.description, namespaces.created_at
-ORDER BY namespaces.name ASC;
+WHERE name > ?
+ORDER BY name
+LIMIT ?;

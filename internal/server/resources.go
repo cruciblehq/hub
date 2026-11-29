@@ -7,14 +7,19 @@ import (
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
-// Lists all resources in a namespace.
+// Lists one page of the resources in a namespace.
 //
-// Returns a list of all resources within the specified namespace. The list
-// order is implementation-dependent and may be empty if the namespace contains
-// no resources.
+// The cursor and limit query parameters select the page. Resources are
+// ordered by name. A page that is not valid fails with a bad request. Fails
+// if the namespace does not exist.
 func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
-	list, err := h.registry.ListResources(r.Context(), namespace)
+	page, err := parsePage(r)
+	if err != nil {
+		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		return
+	}
+	list, err := h.registry.ListResources(r.Context(), namespace, page)
 	if err != nil {
 		h.failWithError(w, r, err)
 		return
@@ -22,33 +27,34 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, registry.MediaTypeResourceList, registry.BodyFormat, http.StatusOK, list)
 }
 
-// Creates a new resource.
+// Creates the resource the path names.
 //
-// Resource names follow the same constraints as namespace names. Returns an
-// error if a resource with the given name already exists in the namespace.
+// The body is a [registry.ResourceInfo]. Answers 201 with the resource and
+// its path in the Location header. Fails if the resource exists, the
+// namespace does not exist, or a name is not valid.
 func (h *Handler) createResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
+	resource := r.PathValue(registry.ParamResource)
 	var info registry.ResourceInfo
 	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceInfo, registry.BodyFormat, &info); err != nil {
 		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	res, err := h.registry.CreateResource(r.Context(), namespace, info)
+	res, err := h.registry.CreateResource(r.Context(), namespace, resource, info)
 	if err != nil {
 		h.failWithError(w, r, err)
 		return
 	}
 
-	path := registry.ResourcePath(namespace, res.Name)
-	w.Header().Set("Location", path)
+	w.Header().Set(httpx.HeaderLocation, registry.ResourcePath(namespace, res.Name))
 	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusCreated, res)
 }
 
-// Retrieves resource metadata with version summaries.
+// Retrieves resource metadata.
 //
-// Returns resource information along with lightweight summaries of all
-// versions. Returns an error if the namespace or resource does not exist.
+// Returns the resource with its release count and the version of its highest
+// public release. Returns an error if the namespace or resource does not exist.
 func (h *Handler) readResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
@@ -60,20 +66,20 @@ func (h *Handler) readResource(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
 }
 
-// Updates mutable resource metadata.
+// Changes the description of a resource.
 //
-// Immutable identifiers cannot be changed. Returns an error if the namespace or
+// The name and type cannot change. Returns an error if the namespace or
 // resource does not exist.
 func (h *Handler) updateResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
-	var info registry.ResourceInfo
-	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceInfo, registry.BodyFormat, &info); err != nil {
+	var update registry.ResourceUpdate
+	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceUpdate, registry.BodyFormat, &update); err != nil {
 		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	res, err := h.registry.UpdateResource(r.Context(), namespace, resource, info)
+	res, err := h.registry.UpdateResource(r.Context(), namespace, resource, update)
 	if err != nil {
 		h.failWithError(w, r, err)
 		return
@@ -83,8 +89,8 @@ func (h *Handler) updateResource(w http.ResponseWriter, r *http.Request) {
 
 // Permanently deletes a resource.
 //
-// Resources cannot be deleted if they contain any published versions. The
-// operation is idempotent and succeeds if the resource does not exist.
+// A resource that has releases cannot be deleted. Deleting a resource that
+// does not exist fails.
 func (h *Handler) deleteResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)

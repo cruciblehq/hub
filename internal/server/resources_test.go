@@ -13,9 +13,9 @@ package server
 
 // func TestListResources(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		listResourcesFn: func(ctx context.Context, namespace string) (*registry.ResourceList, error) {
+// 		listResourcesFn: func(ctx context.Context, namespace string, page registry.Page) (*registry.ResourceList, error) {
 // 			return &registry.ResourceList{
-// 				Resources: []registry.ResourceSummary{
+// 				Resources: []registry.Resource{
 // 					{Name: "widget", Type: "widget", Description: "Test widget"},
 // 				},
 // 			}, nil
@@ -40,10 +40,10 @@ package server
 
 // func TestCreateResource(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		createResourceFn: func(ctx context.Context, namespace string, info registry.ResourceInfo) (*registry.Resource, error) {
+// 		createResourceFn: func(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
 // 			return &registry.Resource{
 // 				Namespace:   namespace,
-// 				Name:        info.Name,
+// 				Name:        resource,
 // 				Type:        info.Type,
 // 				Description: info.Description,
 // 				CreatedAt:   1234567890,
@@ -52,8 +52,8 @@ package server
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	body := `{"name":"widget","type":"widget","description":"Test widget"}`
-// 	req := httptest.NewRequest("POST", "/namespaces/test/resources", bytes.NewBufferString(body))
+// 	body := `{"type":"widget","description":"Test widget"}`
+// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget", bytes.NewBufferString(body))
 // 	req.Header.Set("Content-Type", "application/vnd.crucible.resource-info.v0+json")
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
@@ -101,21 +101,21 @@ package server
 
 // func TestUpdateResource(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		updateResourceFn: func(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
+// 		updateResourceFn: func(ctx context.Context, namespace string, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
 // 			return &registry.Resource{
 // 				Namespace:   namespace,
 // 				Name:        resource,
-// 				Type:        info.Type,
-// 				Description: info.Description,
+// 				Type:        "widget",
+// 				Description: update.Description,
 // 				CreatedAt:   1234567890,
 // 			}, nil
 // 		},
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	body := `{"name":"widget","type":"widget","description":"Updated description"}`
-// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.resource-info.v0+json")
+// 	body := `{"description":"Updated description"}`
+// 	req := httptest.NewRequest("PATCH", "/namespaces/test/resources/widget", bytes.NewBufferString(body))
+// 	req.Header.Set("Content-Type", "application/vnd.crucible.resource-update.v0+json")
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
 

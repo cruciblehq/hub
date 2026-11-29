@@ -1,7 +1,7 @@
-github.com/cruciblehq/spec v0.0.0-20261125183510-f2b43a35e756 h1:xUxftkABk8Zyoe+E3d5oRgtJ0/0KfMHkX8xE/75oBco=
-github.com/cruciblehq/spec v0.0.0-20261125183510-f2b43a35e756/go.mod h1:5h03NUDQcg81SEuA/Om4zjFK8WCIKeqq6D2yNW8Ou28=
-github.com/cruciblehq/utils-go v0.0.0-20261125183600-ea62fb1fb4a9 h1:cbxx0qPA4sopI2MvC5yx7ILNQPKiIgBLke7DKBnUwXA=
-github.com/cruciblehq/utils-go v0.0.0-20261125183600-ea62fb1fb4a9/go.mod h1:o1/d5/TOuxjMuimpjfBefvWvKwNRq5PbVS6tqRjYzoo=
+github.com/cruciblehq/spec v0.0.0-20261129190013-689595961a95 h1:InQOHmHtc23MlO1i5GC5APXf4hEHiZliSirjESv6lUQ=
+github.com/cruciblehq/spec v0.0.0-20261129190013-689595961a95/go.mod h1:rxVduejZyXf76CuaoiECfwRqDX4a8T/N1iQAIAUz5h4=
+github.com/cruciblehq/utils-go v0.0.0-20261129185614-03c68e7c11cf h1:fLMNJaTyUXOmCjwhTUdpLE04Xnjf+pxcIEF9biMbcfU=
+github.com/cruciblehq/utils-go v0.0.0-20261129185614-03c68e7c11cf/go.mod h1:o1/d5/TOuxjMuimpjfBefvWvKwNRq5PbVS6tqRjYzoo=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
@@ -10,6 +10,8 @@ github.com/google/pprof v0.0.0-20250317173921-a4b03ec1a45e h1:ijClszYn+mADRFY17k
 github.com/google/pprof v0.0.0-20250317173921-a4b03ec1a45e/go.mod h1:boTsfXsheKC2y+lKOCMpSfarhxDeIzfZG1jqGcPl3cA=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
+github.com/klauspost/compress v1.18.4 h1:RPhnKRAQ4Fh8zU2FY/6ZFDwTVTxgJ/EMydqSTzE9a2c=
+github.com/klauspost/compress v1.18.4/go.mod h1:R0h/fSBs8DE4ENlcrlib3PsXS61voFxhIs2DeRhCvJ4=
 github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
 github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
 github.com/kr/text v0.2.0 h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=

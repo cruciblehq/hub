@@ -13,9 +13,9 @@ package server
 
 // func TestListNamespaces(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		listNamespacesFn: func(ctx context.Context) (*registry.NamespaceList, error) {
+// 		listNamespacesFn: func(ctx context.Context, page registry.Page) (*registry.NamespaceList, error) {
 // 			return &registry.NamespaceList{
-// 				Namespaces: []registry.NamespaceSummary{
+// 				Namespaces: []registry.Namespace{
 // 					{Name: "test", Description: "Test namespace"},
 // 				},
 // 			}, nil
@@ -40,9 +40,9 @@ package server
 
 // func TestCreateNamespace(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		createNamespaceFn: func(ctx context.Context, info registry.NamespaceInfo) (*registry.Namespace, error) {
+// 		createNamespaceFn: func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
 // 			return &registry.Namespace{
-// 				Name:        info.Name,
+// 				Name:        namespace,
 // 				Description: info.Description,
 // 				CreatedAt:   1234567890,
 // 			}, nil
@@ -50,8 +50,8 @@ package server
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	body := `{"name":"test","description":"Test namespace"}`
-// 	req := httptest.NewRequest("POST", "/namespaces", bytes.NewBufferString(body))
+// 	body := `{"description":"Test namespace"}`
+// 	req := httptest.NewRequest("PUT", "/namespaces/test", bytes.NewBufferString(body))
 // 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-info.v0+json")
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
@@ -70,7 +70,7 @@ package server
 
 // func TestCreateNamespaceConflict(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		createNamespaceFn: func(ctx context.Context, info registry.NamespaceInfo) (*registry.Namespace, error) {
+// 		createNamespaceFn: func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
 // 			return nil, &registry.Error{
 // 				Code:    registry.ErrorCodeNamespaceExists,
 // 				Message: "namespace already exists",
@@ -79,8 +79,8 @@ package server
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	body := `{"name":"test","description":"Test"}`
-// 	req := httptest.NewRequest("POST", "/namespaces", bytes.NewBufferString(body))
+// 	body := `{"description":"Test"}`
+// 	req := httptest.NewRequest("PUT", "/namespaces/test", bytes.NewBufferString(body))
 // 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-info.v0+json")
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
@@ -143,19 +143,19 @@ package server
 
 // func TestUpdateNamespace(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		updateNamespaceFn: func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
+// 		updateNamespaceFn: func(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
 // 			return &registry.Namespace{
 // 				Name:        namespace,
-// 				Description: info.Description,
+// 				Description: update.Description,
 // 				CreatedAt:   1234567890,
 // 			}, nil
 // 		},
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	body := `{"name":"test","description":"Updated description"}`
-// 	req := httptest.NewRequest("PUT", "/namespaces/test", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-info.v0+json")
+// 	body := `{"description":"Updated description"}`
+// 	req := httptest.NewRequest("PATCH", "/namespaces/test", bytes.NewBufferString(body))
+// 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-update.v0+json")
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
 

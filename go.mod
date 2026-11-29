@@ -3,8 +3,8 @@ module github.com/cruciblehq/hub
 go 1.25.1
 
 require (
-	github.com/cruciblehq/spec v0.0.0-20261125183510-f2b43a35e756
-	github.com/cruciblehq/utils-go v0.0.0-20261125183600-ea62fb1fb4a9
+	github.com/cruciblehq/spec v0.0.0-20261129190013-689595961a95
+	github.com/cruciblehq/utils-go v0.0.0-20261129185614-03c68e7c11cf
 	modernc.org/sqlite v1.41.0
 )
 
@@ -12,6 +12,7 @@ require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/klauspost/compress v1.18.4 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v0.1.9 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect

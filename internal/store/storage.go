@@ -18,7 +18,7 @@ import (
 // Archive file extension.
 const archiveExtension = ".tar.zst"
 
-// Returns the directory path for storing archives of a specific version.
+// Returns the directory path for storing the archive of the release at version.
 //
 // The path follows the pattern: {archiveRoot}/{namespace}/{resource}/{version}
 func (s *SQLStore) archiveDirectoryPath(namespace, resource, version string) string {
@@ -79,7 +79,7 @@ func (s *SQLStore) removeArchiveFileAndParents(path string) error {
 	return file.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
 }
 
-// Removes archive files that are not referenced by any stored version.
+// Removes archive files that are not referenced by any stored release.
 //
 // This is run on startup to recover space from stale files left by older
 // server versions or interrupted operations.

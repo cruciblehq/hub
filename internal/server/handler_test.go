@@ -18,37 +18,36 @@ package server
 // // customized behavior in tests. Default implementations return empty results
 // // or no-op operations when function fields are nil.
 // type mockRegistry struct {
-// 	listNamespacesFn  func(ctx context.Context) (*registry.NamespaceList, error)
-// 	createNamespaceFn func(ctx context.Context, info registry.NamespaceInfo) (*registry.Namespace, error)
+// 	listNamespacesFn  func(ctx context.Context, page registry.Page) (*registry.NamespaceList, error)
+// 	createNamespaceFn func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error)
 // 	readNamespaceFn   func(ctx context.Context, namespace string) (*registry.Namespace, error)
-// 	updateNamespaceFn func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error)
+// 	updateNamespaceFn func(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error)
 // 	deleteNamespaceFn func(ctx context.Context, namespace string) error
-// 	listResourcesFn   func(ctx context.Context, namespace string) (*registry.ResourceList, error)
-// 	createResourceFn  func(ctx context.Context, namespace string, info registry.ResourceInfo) (*registry.Resource, error)
+// 	listResourcesFn   func(ctx context.Context, namespace string, page registry.Page) (*registry.ResourceList, error)
+// 	createResourceFn  func(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error)
 // 	readResourceFn    func(ctx context.Context, namespace string, resource string) (*registry.Resource, error)
-// 	updateResourceFn  func(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error)
+// 	updateResourceFn  func(ctx context.Context, namespace string, resource string, update registry.ResourceUpdate) (*registry.Resource, error)
 // 	deleteResourceFn  func(ctx context.Context, namespace string, resource string) error
-// 	listVersionsFn    func(ctx context.Context, namespace string, resource string) (*registry.VersionList, error)
-// 	createVersionFn   func(ctx context.Context, namespace string, resource string, info registry.VersionInfo) (*registry.Version, error)
-// 	readVersionFn     func(ctx context.Context, namespace string, resource string, version string) (*registry.Version, error)
-// 	updateVersionFn   func(ctx context.Context, namespace string, resource string, version string, info registry.VersionInfo) (*registry.Version, error)
-// 	deleteVersionFn   func(ctx context.Context, namespace string, resource string, version string) error
-// 	uploadArchiveFn   func(ctx context.Context, namespace string, resource string, version string, archive io.Reader) (*registry.Version, error)
+// 	listReleasesFn    func(ctx context.Context, namespace string, resource string, page registry.Page) (*registry.ReleaseList, error)
+// 	readReleaseFn     func(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error)
+//	makeReleasePublicFn func(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error)
+// 	deleteReleaseFn   func(ctx context.Context, namespace string, resource string, version string) error
+// 	createReleaseFn   func(ctx context.Context, namespace string, resource string, version string, info registry.ReleaseInfo, archive io.Reader) (*registry.Release, error)
 // 	downloadArchiveFn func(ctx context.Context, namespace string, resource string, version string) (io.ReadCloser, error)
 // }
 
-// func (m *mockRegistry) ListNamespaces(ctx context.Context) (*registry.NamespaceList, error) {
+// func (m *mockRegistry) ListNamespaces(ctx context.Context, page registry.Page) (*registry.NamespaceList, error) {
 // 	if m.listNamespacesFn != nil {
-// 		return m.listNamespacesFn(ctx)
+// 		return m.listNamespacesFn(ctx, page)
 // 	}
-// 	return &registry.NamespaceList{Namespaces: []registry.NamespaceSummary{}}, nil
+// 	return &registry.NamespaceList{Namespaces: []registry.Namespace{}}, nil
 // }
 
-// func (m *mockRegistry) CreateNamespace(ctx context.Context, info registry.NamespaceInfo) (*registry.Namespace, error) {
+// func (m *mockRegistry) CreateNamespace(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
 // 	if m.createNamespaceFn != nil {
-// 		return m.createNamespaceFn(ctx, info)
+// 		return m.createNamespaceFn(ctx, namespace, info)
 // 	}
-// 	return &registry.Namespace{Name: info.Name, Description: info.Description}, nil
+// 	return &registry.Namespace{Name: namespace, Description: info.Description}, nil
 // }
 
 // func (m *mockRegistry) ReadNamespace(ctx context.Context, namespace string) (*registry.Namespace, error) {
@@ -58,11 +57,11 @@ package server
 // 	return &registry.Namespace{Name: namespace}, nil
 // }
 
-// func (m *mockRegistry) UpdateNamespace(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
+// func (m *mockRegistry) UpdateNamespace(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
 // 	if m.updateNamespaceFn != nil {
-// 		return m.updateNamespaceFn(ctx, namespace, info)
+// 		return m.updateNamespaceFn(ctx, namespace, update)
 // 	}
-// 	return &registry.Namespace{Name: namespace, Description: info.Description}, nil
+// 	return &registry.Namespace{Name: namespace, Description: update.Description}, nil
 // }
 
 // func (m *mockRegistry) DeleteNamespace(ctx context.Context, namespace string) error {
@@ -72,18 +71,18 @@ package server
 // 	return nil
 // }
 
-// func (m *mockRegistry) ListResources(ctx context.Context, namespace string) (*registry.ResourceList, error) {
+// func (m *mockRegistry) ListResources(ctx context.Context, namespace string, page registry.Page) (*registry.ResourceList, error) {
 // 	if m.listResourcesFn != nil {
-// 		return m.listResourcesFn(ctx, namespace)
+// 		return m.listResourcesFn(ctx, namespace, page)
 // 	}
-// 	return &registry.ResourceList{Resources: []registry.ResourceSummary{}}, nil
+// 	return &registry.ResourceList{Resources: []registry.Resource{}}, nil
 // }
 
-// func (m *mockRegistry) CreateResource(ctx context.Context, namespace string, info registry.ResourceInfo) (*registry.Resource, error) {
+// func (m *mockRegistry) CreateResource(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
 // 	if m.createResourceFn != nil {
-// 		return m.createResourceFn(ctx, namespace, info)
+// 		return m.createResourceFn(ctx, namespace, resource, info)
 // 	}
-// 	return &registry.Resource{Namespace: namespace, Name: info.Name, Description: info.Description}, nil
+// 	return &registry.Resource{Namespace: namespace, Name: resource, Type: info.Type, Description: info.Description}, nil
 // }
 
 // func (m *mockRegistry) ReadResource(ctx context.Context, namespace string, resource string) (*registry.Resource, error) {
@@ -93,11 +92,11 @@ package server
 // 	return &registry.Resource{Namespace: namespace, Name: resource}, nil
 // }
 
-// func (m *mockRegistry) UpdateResource(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
+// func (m *mockRegistry) UpdateResource(ctx context.Context, namespace string, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
 // 	if m.updateResourceFn != nil {
-// 		return m.updateResourceFn(ctx, namespace, resource, info)
+// 		return m.updateResourceFn(ctx, namespace, resource, update)
 // 	}
-// 	return &registry.Resource{Namespace: namespace, Name: resource, Description: info.Description}, nil
+// 	return &registry.Resource{Namespace: namespace, Name: resource, Description: update.Description}, nil
 // }
 
 // func (m *mockRegistry) DeleteResource(ctx context.Context, namespace string, resource string) error {
@@ -107,46 +106,39 @@ package server
 // 	return nil
 // }
 
-// func (m *mockRegistry) ListVersions(ctx context.Context, namespace string, resource string) (*registry.VersionList, error) {
-// 	if m.listVersionsFn != nil {
-// 		return m.listVersionsFn(ctx, namespace, resource)
+// func (m *mockRegistry) ListReleases(ctx context.Context, namespace string, resource string, page registry.Page) (*registry.ReleaseList, error) {
+// 	if m.listReleasesFn != nil {
+// 		return m.listReleasesFn(ctx, namespace, resource, page)
 // 	}
-// 	return &registry.VersionList{Versions: []registry.VersionSummary{}}, nil
+// 	return &registry.ReleaseList{Releases: []registry.Release{}}, nil
 // }
 
-// func (m *mockRegistry) CreateVersion(ctx context.Context, namespace string, resource string, info registry.VersionInfo) (*registry.Version, error) {
-// 	if m.createVersionFn != nil {
-// 		return m.createVersionFn(ctx, namespace, resource, info)
+// func (m *mockRegistry) ReadRelease(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error) {
+// 	if m.readReleaseFn != nil {
+// 		return m.readReleaseFn(ctx, namespace, resource, version)
 // 	}
-// 	return &registry.Version{Namespace: namespace, Resource: resource, String: info.String}, nil
+// 	return &registry.Release{Namespace: namespace, Resource: resource, Version: version}, nil
 // }
 
-// func (m *mockRegistry) ReadVersion(ctx context.Context, namespace string, resource string, version string) (*registry.Version, error) {
-// 	if m.readVersionFn != nil {
-// 		return m.readVersionFn(ctx, namespace, resource, version)
+// func (m *mockRegistry) MakeReleasePublic(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error) {
+// 	if m.makeReleasePublicFn != nil {
+// 		return m.makeReleasePublicFn(ctx, namespace, resource, version)
 // 	}
-// 	return &registry.Version{Namespace: namespace, Resource: resource, String: version}, nil
+// 	return &registry.Release{Namespace: namespace, Resource: resource, Version: version, Public: true}, nil
 // }
 
-// func (m *mockRegistry) UpdateVersion(ctx context.Context, namespace string, resource string, version string, info registry.VersionInfo) (*registry.Version, error) {
-// 	if m.updateVersionFn != nil {
-// 		return m.updateVersionFn(ctx, namespace, resource, version, info)
-// 	}
-// 	return &registry.Version{Namespace: namespace, Resource: resource, String: version}, nil
-// }
-
-// func (m *mockRegistry) DeleteVersion(ctx context.Context, namespace string, resource string, version string) error {
-// 	if m.deleteVersionFn != nil {
-// 		return m.deleteVersionFn(ctx, namespace, resource, version)
+// func (m *mockRegistry) DeleteRelease(ctx context.Context, namespace string, resource string, version string) error {
+// 	if m.deleteReleaseFn != nil {
+// 		return m.deleteReleaseFn(ctx, namespace, resource, version)
 // 	}
 // 	return nil
 // }
 
-// func (m *mockRegistry) UploadArchive(ctx context.Context, namespace string, resource string, version string, archive io.Reader) (*registry.Version, error) {
-// 	if m.uploadArchiveFn != nil {
-// 		return m.uploadArchiveFn(ctx, namespace, resource, version, archive)
+// func (m *mockRegistry) CreateRelease(ctx context.Context, namespace string, resource string, version string, info registry.ReleaseInfo, archive io.Reader) (*registry.Release, error) {
+// 	if m.createReleaseFn != nil {
+// 		return m.createReleaseFn(ctx, namespace, resource, version, info, archive)
 // 	}
-// 	return &registry.Version{Namespace: namespace, Resource: resource, String: version}, nil
+// 	return &registry.Release{Namespace: namespace, Resource: resource, Version: version}, nil
 // }
 
 // func (m *mockRegistry) DownloadArchive(ctx context.Context, namespace string, resource string, version string) (io.ReadCloser, error) {
@@ -176,8 +168,8 @@ package server
 // 	mock := &mockRegistry{}
 // 	handler := NewHandler(mock)
 
-// 	body := `{"name":"test"}`
-// 	req := httptest.NewRequest("POST", "/namespaces", bytes.NewBufferString(body))
+// 	body := `{"description":"test"}`
+// 	req := httptest.NewRequest("PUT", "/namespaces/test", bytes.NewBufferString(body))
 // 	req.Header.Set("Content-Type", "application/json")
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()

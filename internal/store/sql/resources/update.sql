@@ -1,4 +1,4 @@
--- Updates an existing resource's mutable fields.
+-- Updates an existing resource's description.
 UPDATE resources
-SET type = ?, description = ?, updated_at = ?
+SET description = ?, updated_at = ?
 WHERE namespace = ? AND name = ?;

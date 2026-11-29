@@ -1,6 +1,6 @@
 // Package store implements the [registry.Registry] interface using SQL databases.
 //
-// Provides persistent storage of namespaces, resources, versions, and
+// Provides persistent storage of namespaces, resources, releases, and
 // archives. Supports any SQL database with a compatible driver (SQLite,
 // PostgreSQL, MySQL, etc.). Uses SQL for ACID transactions and referential
 // integrity. Thread-safe for concurrent access.
@@ -23,40 +23,40 @@ const (
 	errMsgCreateNamespace       = "unable to create namespace due to internal error"
 	errMsgRetrieveNamespace     = "unable to retrieve namespace information"
 	errMsgSaveNamespaceChanges  = "unable to save namespace changes"
-	errMsgDeleteNamespace       = "unable to delete namespace, it may contain resources"
+	errMsgDeleteNamespace       = "unable to delete namespace"
 	errMsgRetrieveNamespaceList = "unable to retrieve namespace list"
 	errMsgNamespaceNotFound     = "namespace not found"
 	errMsgNamespaceExists       = "namespace already exists"
+	errMsgNamespaceNotEmpty     = "namespace has resources and cannot be deleted"
 
 	errMsgCreateResource       = "unable to create resource due to internal error"
 	errMsgRetrieveResource     = "unable to retrieve resource information"
 	errMsgSaveResourceChanges  = "unable to save resource changes"
-	errMsgDeleteResource       = "unable to delete resource, it may contain versions"
+	errMsgDeleteResource       = "unable to delete resource"
 	errMsgRetrieveResourceList = "unable to retrieve resource list for namespace"
 	errMsgResourceNotFound     = "resource not found"
 	errMsgResourceExists       = "resource already exists"
+	errMsgResourceNotEmpty     = "resource has releases and cannot be deleted"
 
-	errMsgCreateVersion        = "unable to create version due to internal error"
-	errMsgRetrieveVersion      = "unable to retrieve version information"
-	errMsgSaveVersionChanges   = "unable to save version changes"
-	errMsgDeleteVersion        = "unable to delete version"
-	errMsgRetrieveVersionList  = "unable to retrieve version list for resource"
-	errMsgVersionNotFound      = "version not found"
-	errMsgVersionExists        = "version already exists"
-	errMsgVersionPublic        = "version is public and cannot change"
-	errMsgVersionSuperseded    = "public version %q has the same major and minor and is higher"
-	errMsgPublicPrerelease     = "a prerelease cannot be made public"
-	errMsgPublicWithoutArchive = "a version without an archive cannot be made public"
+	errMsgRetrieveRelease     = "unable to retrieve release information"
+	errMsgSaveReleaseChanges  = "unable to save release changes"
+	errMsgDeleteRelease       = "unable to delete release"
+	errMsgRetrieveReleaseList = "unable to retrieve release list for resource"
+	errMsgReleaseNotFound     = "release not found"
+	errMsgReleaseExists       = "the resource already has a release with this version"
+	errMsgReleasePublic       = "release is public and cannot change"
+	errMsgReleaseSuperseded   = "the public release with version %q has the same major and minor and a higher version"
+	errMsgPublicPrerelease    = "a release with a prerelease version cannot be made public"
 
-	errMsgStoreArchive      = "unable to store archive metadata"
-	errMsgUpdateArchive     = "unable to update archive metadata"
+	errMsgStoreArchive      = "unable to store archive"
 	errMsgAccessArchiveFile = "unable to access archive file - file may be missing or inaccessible"
-	errMsgArchiveNotFound   = "archive not found"
+
+	errMsgInvalidCursor = "page cursor was not issued by this registry"
 )
 
 // Implements the [registry.Registry] interface using SQL databases.
 //
-// Provides persistent storage of namespaces, resources, versions,
+// Provides persistent storage of namespaces, resources, releases,
 // and archives. Supports any SQL database with a compatible driver (SQLite,
 // PostgreSQL, MySQL, etc.). Uses SQL for ACID transactions and referential
 // integrity. Thread-safe for concurrent access. The store does not own
@@ -66,7 +66,7 @@ type SQLStore struct {
 	db          *sql.DB      // Database connection
 	logger      *slog.Logger // Logger for store operations
 	archiveRoot string       // Root directory for archive storage
-	mu          sync.RWMutex // Protects archive storage operations
+	mu          sync.RWMutex // Serializes changes whose checks must hold until they are written, and archive storage operations
 }
 
 // Creates a new SQL database-backed registry store.
@@ -102,29 +102,29 @@ func New(ctx context.Context, db *sql.DB, archiveRoot string, logger *slog.Logge
 	return s, nil
 }
 
-// Creates a new namespace in the registry.
-func (s *SQLStore) CreateNamespace(ctx context.Context, info registry.NamespaceInfo) (ns *registry.Namespace, err error) {
-	if err := registry.ValidateNamespace(info.Name); err != nil {
+// Creates namespace in the registry.
+func (s *SQLStore) CreateNamespace(ctx context.Context, namespace string, info registry.NamespaceInfo) (ns *registry.Namespace, err error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
-	if ns, err = s.insertNamespace(ctx, info); err != nil {
-		if _, err := s.getNamespace(ctx, info.Name); err == nil {
+	if ns, err = s.insertNamespace(ctx, namespace, info); err != nil {
+		if _, err := s.getNamespace(ctx, namespace); err == nil {
 			return nil, &registry.Error{
 				Code:    registry.ErrorCodeNamespaceExists,
 				Message: errMsgNamespaceExists,
 			}
 		}
 
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgCreateNamespace, err, "namespace", info.Name)
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgCreateNamespace, err, "namespace", namespace)
 	}
 
 	return ns, nil
 }
 
-// Retrieves a namespace with resource summaries.
+// Retrieves a namespace with its resource count.
 func (s *SQLStore) ReadNamespace(ctx context.Context, namespace string) (*registry.Namespace, error) {
-	if err := registry.ValidateNamespace(namespace); err != nil {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
@@ -136,22 +136,16 @@ func (s *SQLStore) ReadNamespace(ctx context.Context, namespace string) (*regist
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveNamespace, err, "namespace", namespace)
 	}
 
-	resources, err := s.listResources(ctx, namespace)
-	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveResourceList, err, "namespace", namespace)
-	}
-	ns.Resources = resources
-
 	return ns, nil
 }
 
-// Updates a namespace's mutable metadata.
-func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
-	if err := registry.ValidateNamespace(namespace); err != nil {
+// Changes the description of a namespace.
+func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
-	ns, err := s.updateNamespace(ctx, namespace, info)
+	ns, err := s.updateNamespace(ctx, namespace, update)
 	if err == sql.ErrNoRows {
 		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgNamespaceNotFound}
 	}
@@ -159,19 +153,32 @@ func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, info r
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgSaveNamespaceChanges, err, "namespace", namespace)
 	}
 
-	resources, err := s.listResources(ctx, namespace)
-	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveResourceList, err, "namespace", namespace)
-	}
-	ns.Resources = resources
-
 	return ns, nil
 }
 
 // Permanently deletes a namespace.
+//
+// Holds the store lock, so that [SQLStore.CreateResource] does not add a
+// resource between the check and the delete. A namespace that has resources
+// fails with [registry.ErrorCodeNamespaceNotEmpty], and a missing namespace
+// with [registry.ErrorCodeNotFound].
 func (s *SQLStore) DeleteNamespace(ctx context.Context, namespace string) error {
-	if err := registry.ValidateNamespace(namespace); err != nil {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ns, err := s.getNamespace(ctx, namespace)
+	if err == sql.ErrNoRows {
+		return &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgNamespaceNotFound}
+	}
+	if err != nil {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveNamespace, err, "namespace", namespace)
+	}
+	if ns.ResourceCount > 0 {
+		return &registry.Error{Code: registry.ErrorCodeNamespaceNotEmpty, Message: errMsgNamespaceNotEmpty}
 	}
 
 	if err := s.deleteNamespace(ctx, namespace); err != nil {
@@ -181,24 +188,54 @@ func (s *SQLStore) DeleteNamespace(ctx context.Context, namespace string) error 
 	return nil
 }
 
-// Returns all namespaces in the registry.
-func (s *SQLStore) ListNamespaces(ctx context.Context) (*registry.NamespaceList, error) {
-	namespaces, err := s.listNamespaces(ctx)
+// Returns one page of namespaces, ordered by name.
+//
+// The cursor of the next page encodes the name of the last namespace in this
+// page.
+func (s *SQLStore) ListNamespaces(ctx context.Context, page registry.Page) (*registry.NamespaceList, error) {
+	if err := checkPage(page); err != nil {
+		return nil, err
+	}
+	after, err := decodeNameCursor(page.Cursor, reference.ValidateNamespace)
+	if err != nil {
+		return nil, err
+	}
+
+	limit := pageLimit(page)
+	namespaces, err := s.listNamespaces(ctx, after, limit+1)
 	if err != nil {
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveNamespaceList, err)
 	}
-	return &registry.NamespaceList{Namespaces: namespaces}, nil
+
+	list := &registry.NamespaceList{Namespaces: namespaces}
+	if len(namespaces) > limit {
+		list.Namespaces = namespaces[:limit]
+		list.NextCursor = encodeNameCursor(namespaces[limit-1].Name)
+	}
+	return list, nil
 }
 
-// Creates a new resource in a namespace.
-func (s *SQLStore) CreateResource(ctx context.Context, namespace string, info registry.ResourceInfo) (*registry.Resource, error) {
-	if err := registry.ValidateIdentifier(namespace, info.Name); err != nil {
+// Creates resource in namespace.
+//
+// Holds the store lock, so that [SQLStore.DeleteNamespace] does not delete
+// the namespace between its check and the insert.
+func (s *SQLStore) CreateResource(ctx context.Context, namespace, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateType(info.Type); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
-	res, err := s.insertResource(ctx, namespace, info)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res, err := s.insertResource(ctx, namespace, resource, info)
 	if err != nil {
-		if _, err := s.getResource(ctx, namespace, info.Name); err == nil {
+		if _, err := s.getResource(ctx, namespace, resource); err == nil {
 			return nil, &registry.Error{Code: registry.ErrorCodeResourceExists, Message: errMsgResourceExists}
 		}
 
@@ -206,15 +243,19 @@ func (s *SQLStore) CreateResource(ctx context.Context, namespace string, info re
 			return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgNamespaceNotFound}
 		}
 
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgCreateResource, err, "namespace", namespace, "resource", info.Name)
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgCreateResource, err, "namespace", namespace, "resource", resource)
 	}
 
 	return res, nil
 }
 
-// Retrieves a resource with version summaries.
+// Retrieves a resource with its release count and the version of its highest
+// public release.
 func (s *SQLStore) ReadResource(ctx context.Context, namespace, resource string) (*registry.Resource, error) {
-	if err := registry.ValidateIdentifier(namespace, resource); err != nil {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
@@ -226,22 +267,19 @@ func (s *SQLStore) ReadResource(ctx context.Context, namespace, resource string)
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveResource, err, "namespace", namespace)
 	}
 
-	versions, err := s.listVersions(ctx, namespace, resource)
-	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersionList, err, "namespace", namespace, "resource", resource)
-	}
-	res.Versions = versions
-
 	return res, nil
 }
 
-// Updates a resource's mutable metadata.
-func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
-	if err := registry.ValidateIdentifier(namespace, resource); err != nil {
+// Changes the description of a resource.
+func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
-	res, err := s.updateResource(ctx, namespace, resource, info)
+	res, err := s.updateResource(ctx, namespace, resource, update)
 	if err == sql.ErrNoRows {
 		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgResourceNotFound}
 	}
@@ -249,19 +287,33 @@ func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource strin
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgSaveResourceChanges, err, "namespace", namespace, "resource", resource)
 	}
 
-	versions, err := s.listVersions(ctx, namespace, resource)
-	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersionList, err, "namespace", namespace, "resource", resource)
-	}
-	res.Versions = versions
-
 	return res, nil
 }
 
 // Permanently deletes a resource.
+//
+// A resource that has releases fails with [registry.ErrorCodeResourceNotEmpty],
+// and a missing namespace or resource with [registry.ErrorCodeNotFound].
 func (s *SQLStore) DeleteResource(ctx context.Context, namespace, resource string) error {
-	if err := registry.ValidateIdentifier(namespace, resource); err != nil {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res, err := s.getResource(ctx, namespace, resource)
+	if err == sql.ErrNoRows {
+		return &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgResourceNotFound}
+	}
+	if err != nil {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveResource, err, "namespace", namespace, "resource", resource)
+	}
+	if res.ReleaseCount > 0 {
+		return &registry.Error{Code: registry.ErrorCodeResourceNotEmpty, Message: errMsgResourceNotEmpty}
 	}
 
 	if err := s.deleteResource(ctx, namespace, resource); err != nil {
@@ -271,139 +323,134 @@ func (s *SQLStore) DeleteResource(ctx context.Context, namespace, resource strin
 	return nil
 }
 
-// Returns all resources in a namespace.
-func (s *SQLStore) ListResources(ctx context.Context, namespace string) (*registry.ResourceList, error) {
-	if err := registry.ValidateNamespace(namespace); err != nil {
+// Returns one page of the resources in a namespace, ordered by name.
+//
+// The cursor of the next page encodes the name of the last resource in this
+// page. A missing namespace fails with [registry.ErrorCodeNotFound].
+func (s *SQLStore) ListResources(ctx context.Context, namespace string, page registry.Page) (*registry.ResourceList, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
+	if err := checkPage(page); err != nil {
+		return nil, err
+	}
+	after, err := decodeNameCursor(page.Cursor, reference.ValidateName)
+	if err != nil {
+		return nil, err
+	}
 
-	resources, err := s.listResources(ctx, namespace)
+	if err := s.checkNamespaceExists(ctx, namespace); err != nil {
+		return nil, err
+	}
+
+	limit := pageLimit(page)
+	resources, err := s.listResources(ctx, namespace, after, limit+1)
 	if err != nil {
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveResourceList, err, "namespace", namespace)
 	}
 
-	return &registry.ResourceList{Resources: resources}, nil
+	list := &registry.ResourceList{Resources: resources}
+	if len(resources) > limit {
+		list.Resources = resources[:limit]
+		list.NextCursor = encodeNameCursor(resources[limit-1].Name)
+	}
+	return list, nil
 }
 
-// Creates a new private version for a resource.
+// Retrieves a release with its archive details.
+func (s *SQLStore) ReadRelease(ctx context.Context, namespace, resource, version string) (*registry.Release, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if _, err := reference.ParseVersion(version); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+
+	rel, err := s.getRelease(ctx, namespace, resource, version)
+	if err == sql.ErrNoRows {
+		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgReleaseNotFound}
+	}
+	if err != nil {
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveRelease, err, "namespace", namespace, "resource", resource, "version", version)
+	}
+	return rel, nil
+}
+
+// Makes a private release public.
 //
-// Fails with [registry.ErrorCodeVersionSuperseded] if a public version with
-// the same major and minor is higher.
-func (s *SQLStore) CreateVersion(ctx context.Context, namespace, resource string, info registry.VersionInfo) (*registry.Version, error) {
-	if err := registry.ValidateReference(namespace, resource, info.String); err != nil {
+// An already public release fails with [registry.ErrorCodeReleasePublic]. The
+// release must pass [SQLStore.checkCanBePublic].
+func (s *SQLStore) MakeReleasePublic(ctx context.Context, namespace, resource, version string) (*registry.Release, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if _, err := reference.ParseVersion(version); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := s.checkReleaseLine(ctx, namespace, resource, info.String); err != nil {
+	current, err := s.getRelease(ctx, namespace, resource, version)
+	if err != nil {
+		return nil, s.releaseError(err, errMsgRetrieveRelease, namespace, resource, version)
+	}
+	if current.Public {
+		return nil, &registry.Error{Code: registry.ErrorCodeReleasePublic, Message: errMsgReleasePublic}
+	}
+	if err := s.checkCanBePublic(ctx, current); err != nil {
 		return nil, err
 	}
 
-	v, err := s.insertVersion(ctx, namespace, resource, info)
-	if err == nil {
-		return v, nil
-	}
-
-	if _, checkErr := s.getVersion(ctx, namespace, resource, info.String); checkErr == nil {
-		return nil, &registry.Error{Code: registry.ErrorCodeVersionExists, Message: errMsgVersionExists}
-	}
-
-	if _, checkErr := s.getResource(ctx, namespace, resource); checkErr == sql.ErrNoRows {
-		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgResourceNotFound}
-	}
-
-	return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgCreateVersion, err, "namespace", namespace, "resource", resource, "version", info.String)
-}
-
-// Retrieves a version with its archive details.
-func (s *SQLStore) ReadVersion(ctx context.Context, namespace, resource, version string) (*registry.Version, error) {
-	if err := registry.ValidateReference(namespace, resource, version); err != nil {
-		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
-	}
-
-	v, err := s.getVersion(ctx, namespace, resource, version)
+	rel, err := s.makePublic(ctx, namespace, resource, version)
 	if err == sql.ErrNoRows {
-		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgVersionNotFound}
+		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgReleaseNotFound}
 	}
 	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersion, err, "namespace", namespace, "resource", resource, "version", version)
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgSaveReleaseChanges, err, "namespace", namespace, "resource", resource, "version", version)
 	}
-	return v, nil
+	return rel, nil
 }
 
-// Updates a private version.
+// Checks that a private release can be made public.
 //
-// A public version fails with [registry.ErrorCodeVersionPublic]. Setting
-// info.Public makes the version public, after [SQLStore.checkCanBePublic].
-func (s *SQLStore) UpdateVersion(ctx context.Context, namespace, resource, version string, info registry.VersionInfo) (*registry.Version, error) {
-	if err := registry.ValidateReference(namespace, resource, version); err != nil {
-		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	current, err := s.getVersion(ctx, namespace, resource, version)
-	if err != nil {
-		return nil, s.versionError(err, errMsgRetrieveVersion, namespace, resource, version)
-	}
-	if current.Public {
-		return nil, &registry.Error{Code: registry.ErrorCodeVersionPublic, Message: errMsgVersionPublic}
-	}
-	if info.Public {
-		if err := s.checkCanBePublic(ctx, current); err != nil {
-			return nil, err
-		}
-	}
-
-	v, err := s.updateVersion(ctx, namespace, resource, version, info.Public)
-	if err == sql.ErrNoRows {
-		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgVersionNotFound}
-	}
-	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgSaveVersionChanges, err, "namespace", namespace, "resource", resource, "version", version)
-	}
-	return v, nil
-}
-
-// Checks that a private version can be made public.
-//
-// The version needs an archive, must not be a prerelease, and must pass
+// The version of the release must not be a prerelease, and must pass
 // [SQLStore.checkReleaseLine].
-func (s *SQLStore) checkCanBePublic(ctx context.Context, v *registry.Version) error {
-	if v.Archive == nil {
-		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: errMsgPublicWithoutArchive}
-	}
-	parsed, err := reference.ParseVersion(v.String)
+func (s *SQLStore) checkCanBePublic(ctx context.Context, rel *registry.Release) error {
+	parsed, err := reference.ParseVersion(rel.Version)
 	if err != nil {
 		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 	if parsed.IsPrerelease() {
 		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: errMsgPublicPrerelease}
 	}
-	return s.checkReleaseLine(ctx, v.Namespace, v.Resource, v.String)
+	return s.checkReleaseLine(ctx, rel.Namespace, rel.Resource, rel.Version)
 }
 
-// Checks that version does not go back on its release line.
+// Checks that a release with version does not go back on its release line.
 //
-// Fails with [registry.ErrorCodeVersionSuperseded] if a public version with the
-// same major and minor is higher. Private versions do not count.
+// Fails with [registry.ErrorCodeReleaseSuperseded] if a public release with the
+// same major and minor has a higher version. Private releases do not count.
 func (s *SQLStore) checkReleaseLine(ctx context.Context, namespace, resource, version string) error {
 	candidate, err := reference.ParseVersion(version)
 	if err != nil {
 		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
-	versions, err := s.listVersions(ctx, namespace, resource)
+	public, err := s.listPublicVersions(ctx, namespace, resource)
 	if err != nil {
-		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersionList, err, "namespace", namespace, "resource", resource)
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveReleaseList, err, "namespace", namespace, "resource", resource)
 	}
 
-	for _, other := range versions {
-		if other.Public && isHigherOnLine(other.String, candidate) {
-			return &registry.Error{Code: registry.ErrorCodeVersionSuperseded, Message: fmt.Sprintf(errMsgVersionSuperseded, other.String)}
+	for _, other := range public {
+		if isHigherOnLine(other, candidate) {
+			return &registry.Error{Code: registry.ErrorCodeReleaseSuperseded, Message: fmt.Sprintf(errMsgReleaseSuperseded, other)}
 		}
 	}
 	return nil
@@ -419,69 +466,138 @@ func isHigherOnLine(version string, candidate *reference.Version) bool {
 	return ok && c > 0
 }
 
-// Permanently deletes a version.
-func (s *SQLStore) DeleteVersion(ctx context.Context, namespace, resource, version string) error {
-	if err := registry.ValidateReference(namespace, resource, version); err != nil {
+// Whether version is higher than other by semantic version order.
+//
+// A version string that does not parse is never higher, and is always lower
+// than one that does.
+func isHigher(version, other string) bool {
+	v, err := reference.ParseVersion(version)
+	if err != nil {
+		return false
+	}
+	o, err := reference.ParseVersion(other)
+	if err != nil {
+		return true
+	}
+	c, ok := v.Compare(o)
+	return ok && c > 0
+}
+
+// Permanently deletes a release.
+//
+// A public release fails with [registry.ErrorCodeReleasePublic], and a missing
+// namespace, resource, or release with [registry.ErrorCodeNotFound].
+func (s *SQLStore) DeleteRelease(ctx context.Context, namespace, resource, version string) error {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if _, err := reference.ParseVersion(version); err != nil {
 		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	v, err := s.getVersion(ctx, namespace, resource, version)
+	rel, err := s.getRelease(ctx, namespace, resource, version)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil
-		}
-		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersion, err, "namespace", namespace, "resource", resource, "version", version)
+		return s.releaseError(err, errMsgRetrieveRelease, namespace, resource, version)
 	}
-	if v.Public {
-		return &registry.Error{Code: registry.ErrorCodeVersionPublic, Message: errMsgVersionPublic}
+	if rel.Public {
+		return &registry.Error{Code: registry.ErrorCodeReleasePublic, Message: errMsgReleasePublic}
 	}
 
-	if err := s.deleteVersion(ctx, namespace, resource, version); err != nil {
-		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgDeleteVersion, err, "namespace", namespace, "resource", resource, "version", version)
+	path, err := s.getArchivePath(ctx, namespace, resource, version)
+	if err != nil {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveRelease, err, "namespace", namespace, "resource", resource, "version", version)
 	}
 
-	if v.Archive != nil {
-		if err := s.removeArchiveFileAndParents(*v.Archive); err != nil {
-			s.logger.Warn("failed to remove archive file after version deletion", "namespace", namespace, "resource", resource, "version", version, "path", *v.Archive, "error", err)
-		}
+	if err := s.deleteRelease(ctx, namespace, resource, version); err != nil {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgDeleteRelease, err, "namespace", namespace, "resource", resource, "version", version)
+	}
+
+	if err := s.removeArchiveFileAndParents(path); err != nil {
+		s.logger.Warn("failed to remove archive file after release deletion", "namespace", namespace, "resource", resource, "version", version, "path", path, "error", err)
 	}
 	return nil
 }
 
-// Returns all versions for a resource.
-func (s *SQLStore) ListVersions(ctx context.Context, namespace, resource string) (*registry.VersionList, error) {
-	if err := registry.ValidateIdentifier(namespace, resource); err != nil {
+// Returns one page of the releases of a resource, ordered by creation time,
+// then by version.
+//
+// The cursor of the next page encodes the creation time and version of the
+// last release in this page. A missing namespace or resource fails with
+// [registry.ErrorCodeNotFound].
+func (s *SQLStore) ListReleases(ctx context.Context, namespace, resource string, page registry.Page) (*registry.ReleaseList, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
-
-	versions, err := s.listVersions(ctx, namespace, resource)
-	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersionList, err, "namespace", namespace, "resource", resource)
+	if err := reference.ValidateName(resource); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
-	return &registry.VersionList{Versions: versions}, nil
+	if err := checkPage(page); err != nil {
+		return nil, err
+	}
+	after, err := decodeReleaseCursor(page.Cursor)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.checkResourceExists(ctx, namespace, resource); err != nil {
+		return nil, err
+	}
+
+	limit := pageLimit(page)
+	releases, err := s.listReleases(ctx, namespace, resource, after, limit+1)
+	if err != nil {
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveReleaseList, err, "namespace", namespace, "resource", resource)
+	}
+
+	list := &registry.ReleaseList{Releases: releases}
+	if len(releases) > limit {
+		list.Releases = releases[:limit]
+		list.NextCursor = encodeReleaseCursor(releases[limit-1])
+	}
+	return list, nil
 }
 
-// Uploads an archive for a version.
+// Creates the release at version from info and its archive.
 //
-// A private version's archive is replaced. A public version fails with
-// [registry.ErrorCodeVersionPublic].
-func (s *SQLStore) UploadArchive(ctx context.Context, namespace, resource, version string, archiveReader io.Reader) (*registry.Version, error) {
-	if err := registry.ValidateReference(namespace, resource, version); err != nil {
+// The release is created private, with the archive as its one build. Fails
+// with [registry.ErrorCodeBadRequest] if info is not valid, with
+// [registry.ErrorCodeReleaseSuperseded] if a public release with the
+// same major and minor has a higher version, with
+// [registry.ErrorCodeReleaseExists] if the resource has a release with this
+// version, even when the archive is the same, and with
+// [registry.ErrorCodeNotFound] if the resource does not exist. The archive
+// file is stored before the release row is inserted. If the insert fails,
+// the file is removed, so a failed creation records nothing. A crash between
+// the two leaves only an orphan file, which [SQLStore.cleanupOrphanArchiveFiles]
+// removes on the next start.
+func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, version string, info registry.ReleaseInfo, archiveReader io.Reader) (*registry.Release, error) {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if _, err := reference.ParseVersion(version); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := info.Validate(); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	previous, err := s.getVersion(ctx, namespace, resource, version)
-	if err != nil {
-		return nil, s.versionError(err, errMsgRetrieveVersion, namespace, resource, version)
+	if err := s.checkReleaseLine(ctx, namespace, resource, version); err != nil {
+		return nil, err
 	}
-	if previous.Public {
-		return nil, &registry.Error{Code: registry.ErrorCodeVersionPublic, Message: errMsgVersionPublic}
+	if err := s.checkReleaseCanBeCreated(ctx, namespace, resource, version); err != nil {
+		return nil, err
 	}
 
 	digest, archivePath, size, err := s.storeArchiveFile(namespace, resource, version, archiveReader)
@@ -489,62 +605,101 @@ func (s *SQLStore) UploadArchive(ctx context.Context, namespace, resource, versi
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgStoreArchive, err, "namespace", namespace, "resource", resource, "version", version)
 	}
 
-	if err := s.uploadArchive(ctx, namespace, resource, version, digest, archivePath, size); err != nil {
-		os.Remove(archivePath)
-		return nil, s.versionError(err, errMsgUpdateArchive, namespace, resource, version)
+	if err := s.insertRelease(ctx, namespace, resource, version, digest, archivePath, size); err != nil {
+		if removeErr := s.removeArchiveFileAndParents(archivePath); removeErr != nil {
+			s.logger.Warn("failed to remove archive file after failed release creation", "namespace", namespace, "resource", resource, "version", version, "path", archivePath, "error", removeErr)
+		}
+		if checkErr := s.checkReleaseCanBeCreated(ctx, namespace, resource, version); checkErr != nil {
+			return nil, checkErr
+		}
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgStoreArchive, err, "namespace", namespace, "resource", resource, "version", version)
 	}
 
-	if previous.Archive != nil && *previous.Archive != archivePath {
-		s.removeSupersededArchive(*previous.Archive, namespace, resource, version)
-	}
-
-	v, err := s.getVersion(ctx, namespace, resource, version)
+	rel, err := s.getRelease(ctx, namespace, resource, version)
 	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersion, err, "namespace", namespace, "resource", resource, "version", version)
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveRelease, err, "namespace", namespace, "resource", resource, "version", version)
 	}
 
-	return v, nil
+	return rel, nil
 }
 
-// Maps a failed query for a version to a registry error.
+// Checks that a release with version can be created for the resource.
+//
+// Fails with [registry.ErrorCodeReleaseExists] if the resource has a release
+// with this version, and with [registry.ErrorCodeNotFound] if the resource
+// does not exist.
+func (s *SQLStore) checkReleaseCanBeCreated(ctx context.Context, namespace, resource, version string) error {
+	_, err := s.getRelease(ctx, namespace, resource, version)
+	if err == nil {
+		return &registry.Error{Code: registry.ErrorCodeReleaseExists, Message: errMsgReleaseExists}
+	}
+	if err != sql.ErrNoRows {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveRelease, err, "namespace", namespace, "resource", resource, "version", version)
+	}
+
+	return s.checkResourceExists(ctx, namespace, resource)
+}
+
+// Maps a failed query for a release to a registry error.
 //
 // A missing row is a not found error. Anything else is an internal error with
 // message msg.
-func (s *SQLStore) versionError(err error, msg, namespace, resource, version string) error {
+func (s *SQLStore) releaseError(err error, msg, namespace, resource, version string) error {
 	if err == sql.ErrNoRows {
-		return s.logAndReturnError(registry.ErrorCodeNotFound, errMsgVersionNotFound, err, "namespace", namespace, "resource", resource, "version", version)
+		return s.logAndReturnError(registry.ErrorCodeNotFound, errMsgReleaseNotFound, err, "namespace", namespace, "resource", resource, "version", version)
 	}
 	return s.logAndReturnError(registry.ErrorCodeInternalError, msg, err, "namespace", namespace, "resource", resource, "version", version)
 }
 
-// Removes the archive file a new upload replaced.
+// Checks that a namespace exists.
 //
-// A failure is only logged, because the new archive is already in place.
-func (s *SQLStore) removeSupersededArchive(path, namespace, resource, version string) {
-	if err := s.removeArchiveFileAndParents(path); err != nil {
-		s.logger.Warn("failed to remove superseded archive file", "namespace", namespace, "resource", resource, "version", version, "path", path, "error", err)
+// Fails with [registry.ErrorCodeNotFound] if it does not.
+func (s *SQLStore) checkNamespaceExists(ctx context.Context, namespace string) error {
+	_, err := s.getNamespace(ctx, namespace)
+	if err == sql.ErrNoRows {
+		return &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgNamespaceNotFound}
 	}
+	if err != nil {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveNamespace, err, "namespace", namespace)
+	}
+	return nil
 }
 
-// Returns a reader for a version's archive.
+// Checks that a resource exists.
+//
+// Fails with [registry.ErrorCodeNotFound] if the namespace or resource does not.
+func (s *SQLStore) checkResourceExists(ctx context.Context, namespace, resource string) error {
+	_, err := s.getResource(ctx, namespace, resource)
+	if err == sql.ErrNoRows {
+		return &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgResourceNotFound}
+	}
+	if err != nil {
+		return s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveResource, err, "namespace", namespace, "resource", resource)
+	}
+	return nil
+}
+
+// Returns a reader for the archive of a release.
 func (s *SQLStore) DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
-	if err := registry.ValidateReference(namespace, resource, version); err != nil {
+	if err := reference.ValidateNamespace(namespace); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if err := reference.ValidateName(resource); err != nil {
+		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+	}
+	if _, err := reference.ParseVersion(version); err != nil {
 		return nil, &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
 	}
 
-	v, err := s.getVersion(ctx, namespace, resource, version)
+	path, err := s.getArchivePath(ctx, namespace, resource, version)
 	if err == sql.ErrNoRows {
-		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgVersionNotFound}
+		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgReleaseNotFound}
 	}
 	if err != nil {
-		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveVersion, err, "namespace", namespace, "resource", resource, "version", version)
+		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgRetrieveRelease, err, "namespace", namespace, "resource", resource, "version", version)
 	}
 
-	if v.Archive == nil {
-		return nil, &registry.Error{Code: registry.ErrorCodeNotFound, Message: errMsgArchiveNotFound}
-	}
-
-	file, err := os.Open(*v.Archive)
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, s.logAndReturnError(registry.ErrorCodeInternalError, errMsgAccessArchiveFile, err, "namespace", namespace, "resource", resource, "version", version)
 	}

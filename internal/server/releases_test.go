@@ -10,21 +10,22 @@ package server
 // 	"testing"
 
 // 	"github.com/cruciblehq/spec/registry"
+// 	"github.com/cruciblehq/utils-go/httpx"
 // )
 
-// func TestListVersions(t *testing.T) {
+// func TestListReleases(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		listVersionsFn: func(ctx context.Context, namespace string, resource string) (*registry.VersionList, error) {
-// 			return &registry.VersionList{
-// 				Versions: []registry.VersionSummary{
-// 					{String: "1.0.0"},
+// 		listReleasesFn: func(ctx context.Context, namespace string, resource string, page registry.Page) (*registry.ReleaseList, error) {
+// 			return &registry.ReleaseList{
+// 				Releases: []registry.Release{
+// 					{Version: "1.0.0"},
 // 				},
 // 			}, nil
 // 		},
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/versions", nil)
+// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases", nil)
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
 
@@ -39,22 +40,93 @@ package server
 // 	}
 // }
 
-// func TestCreateVersion(t *testing.T) {
+// func TestReadRelease(t *testing.T) {
 // 	mock := &mockRegistry{
-// 		createVersionFn: func(ctx context.Context, namespace string, resource string, info registry.VersionInfo) (*registry.Version, error) {
-// 			return &registry.Version{
+// 		readReleaseFn: func(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error) {
+// 			return &registry.Release{
 // 				Namespace: namespace,
 // 				Resource:  resource,
-// 				String:    info.String,
+// 				Version:   version,
 // 				CreatedAt: 1234567890,
 // 			}, nil
 // 		},
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	body := `{"string":"1.0.0"}`
-// 	req := httptest.NewRequest("POST", "/namespaces/test/resources/widget/versions", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.version-info.v0+json")
+// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases/1.0.0", nil)
+// 	req.Header.Set("Accept", "application/json")
+// 	w := httptest.NewRecorder()
+
+// 	handler.ServeHTTP(w, req)
+
+// 	if w.Code != http.StatusOK {
+// 		t.Errorf("expected status 200, got %d", w.Code)
+// 	}
+
+// 	if !strings.Contains(w.Body.String(), "1.0.0") {
+// 		t.Errorf("expected response to contain version")
+// 	}
+// }
+
+// func TestMakeReleasePublic(t *testing.T) {
+// 	mock := &mockRegistry{
+// 		makeReleasePublicFn: func(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error) {
+// 			return &registry.Release{
+// 				Namespace: namespace,
+// 				Resource:  resource,
+// 				Version:   version,
+// 				Public:    true,
+// 				UpdatedAt: 1234567890,
+// 			}, nil
+// 		},
+// 	}
+
+// 	handler := NewHandler(mock)
+// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget/releases/1.0.0", body)
+// 	req.Header.Set("Content-Type", "application/vnd.crucible.archive.v0")
+// 	req.Header.Set("Accept", "application/json")
+// 	w := httptest.NewRecorder()
+
+// 	handler.ServeHTTP(w, req)
+
+// 	if w.Code != http.StatusOK {
+// 		t.Errorf("expected status 200, got %d", w.Code)
+// 	}
+// }
+
+// func TestDeleteRelease(t *testing.T) {
+// 	mock := &mockRegistry{
+// 		deleteReleaseFn: func(ctx context.Context, namespace string, resource string, version string) error {
+// 			return nil
+// 		},
+// 	}
+
+// 	handler := NewHandler(mock)
+// 	req := httptest.NewRequest("DELETE", "/namespaces/test/resources/widget/releases/1.0.0", nil)
+// 	w := httptest.NewRecorder()
+
+// 	handler.ServeHTTP(w, req)
+
+// 	if w.Code != http.StatusNoContent {
+// 		t.Errorf("expected status 204, got %d", w.Code)
+// 	}
+// }
+
+// func TestCreateRelease(t *testing.T) {
+// 	mock := &mockRegistry{
+// 		createReleaseFn: func(ctx context.Context, namespace string, resource string, version string, info registry.ReleaseInfo, archive io.Reader) (*registry.Release, error) {
+// 			return &registry.Release{Namespace: namespace, Resource: resource, Version: version}, nil
+// 		},
+// 	}
+
+// 	handler := NewHandler(mock)
+// 	var body bytes.Buffer
+// 	mw := httpx.NewMultipartWriter(&body, registry.MediaTypeReleaseInfo, registry.BodyFormat)
+// 	if err := mw.Write(registry.ReleaseInfo{}, registry.MediaTypeArchive, strings.NewReader("archive data")); err != nil {
+// 		t.Fatal(err)
+// 	}
+// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget/releases/1.0.0", &body)
+// 	req.Header.Set("Content-Type", mw.ContentType())
 // 	req.Header.Set("Accept", "application/json")
 // 	w := httptest.NewRecorder()
 
@@ -65,100 +137,8 @@ package server
 // 	}
 
 // 	location := w.Header().Get("Location")
-// 	if !strings.Contains(location, "/versions/1.0.0") {
-// 		t.Errorf("expected Location header with version path, got %s", location)
-// 	}
-// }
-
-// func TestReadVersion(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		readVersionFn: func(ctx context.Context, namespace string, resource string, version string) (*registry.Version, error) {
-// 			return &registry.Version{
-// 				Namespace: namespace,
-// 				Resource:  resource,
-// 				String:    version,
-// 				CreatedAt: 1234567890,
-// 			}, nil
-// 		},
-// 	}
-
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/versions/1.0.0", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
-
-// 	handler.ServeHTTP(w, req)
-
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
-
-// 	if !strings.Contains(w.Body.String(), "1.0.0") {
-// 		t.Errorf("expected response to contain version")
-// 	}
-// }
-
-// func TestUpdateVersion(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		updateVersionFn: func(ctx context.Context, namespace string, resource string, version string, info registry.VersionInfo) (*registry.Version, error) {
-// 			return &registry.Version{
-// 				Namespace: namespace,
-// 				Resource:  resource,
-// 				String:    version,
-// 				UpdatedAt: 1234567890,
-// 			}, nil
-// 		},
-// 	}
-
-// 	handler := NewHandler(mock)
-// 	body := `{"version":"1.0.0","description":"Updated description"}`
-// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget/versions/1.0.0", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.version-info.v0+json")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
-
-// 	handler.ServeHTTP(w, req)
-
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
-// }
-
-// func TestDeleteVersion(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		deleteVersionFn: func(ctx context.Context, namespace string, resource string, version string) error {
-// 			return nil
-// 		},
-// 	}
-
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("DELETE", "/namespaces/test/resources/widget/versions/1.0.0", nil)
-// 	w := httptest.NewRecorder()
-
-// 	handler.ServeHTTP(w, req)
-
-// 	if w.Code != http.StatusNoContent {
-// 		t.Errorf("expected status 204, got %d", w.Code)
-// 	}
-// }
-
-// func TestUploadArchive(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		uploadArchiveFn: func(ctx context.Context, namespace string, resource string, version string, archive io.Reader) (*registry.Version, error) {
-// 			return &registry.Version{Namespace: namespace, Resource: resource, String: version}, nil
-// 		},
-// 	}
-
-// 	handler := NewHandler(mock)
-// 	body := bytes.NewReader([]byte("archive data"))
-// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget/versions/1.0.0/archive", body)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
-
-// 	handler.ServeHTTP(w, req)
-
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
+// 	if !strings.Contains(location, "/releases/1.0.0") {
+// 		t.Errorf("expected Location header with release path, got %s", location)
 // 	}
 // }
 
@@ -170,7 +150,7 @@ package server
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/versions/1.0.0/archive", nil)
+// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases/1.0.0/archive", nil)
 // 	w := httptest.NewRecorder()
 
 // 	handler.ServeHTTP(w, req)
@@ -205,7 +185,7 @@ package server
 // 	}
 
 // 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/versions/1.0.0/archive", nil)
+// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases/1.0.0/archive", nil)
 // 	w := httptest.NewRecorder()
 
 // 	handler.ServeHTTP(w, req)

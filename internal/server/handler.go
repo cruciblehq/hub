@@ -10,7 +10,7 @@ import (
 // Implements HTTP endpoints for the registry API.
 //
 // The registry implements the API defined in the [registry.Registry] interface,
-// exposing endpoints for managing namespaces, resources, and versions. This
+// exposing endpoints for managing namespaces, resources, and releases. This
 // handler routes incoming HTTP requests to the appropriate methods on the
 // underlying registry implementation.
 type Handler struct {
@@ -30,25 +30,24 @@ func NewHandler(reg registry.Registry) *Handler {
 
 	// Namespace routes
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternNamespaceList), h.listNamespaces)
-	h.mux.HandleFunc(fmt.Sprintf("POST %s", registry.PatternNamespaceList), h.createNamespace)
+	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternNamespace), h.createNamespace)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternNamespace), h.readNamespace)
-	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternNamespace), h.updateNamespace)
+	h.mux.HandleFunc(fmt.Sprintf("PATCH %s", registry.PatternNamespace), h.updateNamespace)
 	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternNamespace), h.deleteNamespace)
 
 	// Resource routes
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternResourceList), h.listResources)
-	h.mux.HandleFunc(fmt.Sprintf("POST %s", registry.PatternResourceList), h.createResource)
+	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternResource), h.createResource)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternResource), h.readResource)
-	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternResource), h.updateResource)
+	h.mux.HandleFunc(fmt.Sprintf("PATCH %s", registry.PatternResource), h.updateResource)
 	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternResource), h.deleteResource)
 
-	// Version routes
-	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternVersionList), h.listVersions)
-	h.mux.HandleFunc(fmt.Sprintf("POST %s", registry.PatternVersionList), h.createVersion)
-	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternVersion), h.readVersion)
-	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternVersion), h.updateVersion)
-	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternVersion), h.deleteVersion)
-	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternArchive), h.uploadArchive)
+	// Release routes
+	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternReleaseList), h.listReleases)
+	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternRelease), h.createRelease)
+	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternRelease), h.readRelease)
+	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternRelease), h.deleteRelease)
+	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternReleasePublic), h.makeReleasePublic)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternArchive), h.downloadArchive)
 
 	return h
