@@ -17,6 +17,8 @@ set -e
 #   ./scripts/list-resources.sh --type service
 #   ./scripts/list-resources.sh --namespace cruciblehq --type service
 
+source "$(dirname "$0")/lib.sh"
+
 # Default values
 HUB_URL="http://hub.cruciblehq.xyz:8080"
 NAMESPACE=""
@@ -60,71 +62,29 @@ echo ""
 
 # If namespace is specified, query that namespace
 if [ -n "$NAMESPACE" ]; then
-    RESPONSE=$(curl -X GET "$HUB_URL/namespaces/$NAMESPACE/resources" \
-        -H "Accept: application/vnd.crucible.resource-list.v0+json" \
-        -w "\n%{http_code}" \
-        --max-time 30 \
-        -s)
-    
-    HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-    BODY=$(echo "$RESPONSE" | sed '$d')
-    
-    if [ "$HTTP_CODE" = "000" ]; then
-        echo "Error: Could not connect to Hub at $HUB_URL"
-        exit 1
-    elif [ "$HTTP_CODE" != "200" ]; then
-        echo "Error: HTTP $HTTP_CODE"
-        echo "$BODY" | jq '.' 2>/dev/null || echo "$BODY"
-        exit 1
-    fi
+    RESOURCES=$(list_all "$HUB_URL/namespaces/$NAMESPACE/resources" resources)
     
     # Filter by type if specified
     if [ -n "$TYPE" ]; then
-        BODY=$(echo "$BODY" | jq --arg type "$TYPE" '.resources |= map(select(.type == $type)) | .resources = .resources')
+        RESOURCES=$(jq -c --arg type "$TYPE" 'map(select(.type == $type))' <<<"$RESOURCES")
     fi
     
-    echo "$BODY" | jq '.'
-    RESOURCE_COUNT=$(echo "$BODY" | jq '.resources | length')
+    jq '{resources: .}' <<<"$RESOURCES"
+    RESOURCE_COUNT=$(jq 'length' <<<"$RESOURCES")
     echo ""
     echo "Total resources: $RESOURCE_COUNT"
 else
     # List all namespaces first
-    NAMESPACES_RESPONSE=$(curl -X GET "$HUB_URL/namespaces" \
-        -H "Accept: application/vnd.crucible.namespace-list.v0+json" \
-        -w "\n%{http_code}" \
-        --max-time 30 \
-        -s)
-    
-    HTTP_CODE=$(echo "$NAMESPACES_RESPONSE" | tail -1)
-    NAMESPACES_BODY=$(echo "$NAMESPACES_RESPONSE" | sed '$d')
-    
-    if [ "$HTTP_CODE" = "000" ]; then
-        echo "Error: Could not connect to Hub at $HUB_URL"
-        exit 1
-    elif [ "$HTTP_CODE" != "200" ]; then
-        echo "Error: HTTP $HTTP_CODE"
-        echo "$NAMESPACES_BODY" | jq '.' 2>/dev/null || echo "$NAMESPACES_BODY"
-        exit 1
-    fi
+    NAMESPACES=$(list_all "$HUB_URL/namespaces" namespaces)
     
     # Extract namespace names
-    NAMESPACE_LIST=$(echo "$NAMESPACES_BODY" | jq -r '.namespaces[].Name')
+    NAMESPACE_LIST=$(jq -r '.[].name' <<<"$NAMESPACES")
     
-    # Collect all resources
+    # Collect all resources; namespaces that cannot be listed are reported and skipped
     ALL_RESOURCES="[]"
     for NS in $NAMESPACE_LIST; do
-        RESPONSE=$(curl -X GET "$HUB_URL/namespaces/$NS/resources" \
-            -H "Accept: application/vnd.crucible.resource-list.v0+json" \
-            -w "\n%{http_code}" \
-            --max-time 30 \
-            -s 2>/dev/null)
-        
-        HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-        BODY=$(echo "$RESPONSE" | sed '$d')
-        
-        if [ "$HTTP_CODE" = "200" ]; then
-            RESOURCES=$(echo "$BODY" | jq '.resources')
-            ALL_RESOURCES=$(echo "$ALL_RESOURCES" | jq --argjson new "$RESOURCES" '. + $new')
+        if RESOURCES=$(list_all "$HUB_URL/namespaces/$NS/resources" resources); then
+            ALL_RESOURCES=$(printf '%s\n%s\n' "$ALL_RESOURCES" "$RESOURCES" | jq -cs '.[0] + .[1]')
         fi
     done
     

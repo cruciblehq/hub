@@ -1,7 +1,10 @@
 #!/bin/bash
 set -e
 
-# Deletes a resource and all its versions from the Hub registry.
+# Deletes a resource and all its releases from the Hub registry.
+#
+# Public releases cannot be deleted. If the resource has any, only the other
+# releases are deleted and the resource is kept.
 #
 # Usage:
 #   ./scripts/delete-resource.sh <namespace> <resource> [options]
@@ -18,6 +21,8 @@ set -e
 #   ./scripts/delete-resource.sh cruciblehq my-service
 #   ./scripts/delete-resource.sh cruciblehq my-service --yes
 #   ./scripts/delete-resource.sh cruciblehq my-service --hub-url http://localhost:8080
+
+source "$(dirname "$0")/lib.sh"
 
 if [ $# -lt 2 ]; then
     echo "Error: namespace and resource name required"
@@ -54,73 +59,54 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Fetch versions to show what will be deleted
-RESPONSE=$(curl -X GET "$HUB_URL/namespaces/$NAMESPACE/resources/$RESOURCE/versions" \
-    -w "\n%{http_code}" \
-    --max-time 10 \
-    -s)
-
-HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-BODY=$(echo "$RESPONSE" | sed '$d')
-
-if [ "$HTTP_CODE" = "000" ]; then
-    echo "Error: Could not connect to Hub at $HUB_URL"
-    exit 1
-elif [ "$HTTP_CODE" = "404" ]; then
-    echo "Error: Resource '$NAMESPACE/$RESOURCE' not found"
-    exit 1
-elif [ "$HTTP_CODE" != "200" ]; then
-    echo "Error: HTTP $HTTP_CODE"
-    if [ -n "$BODY" ]; then
-        echo "$BODY" | jq '.' 2>/dev/null || echo "$BODY"
-    fi
-    exit 1
-fi
-
-VERSION_COUNT=$(echo "$BODY" | jq '.versions | length')
-VERSIONS=$(echo "$BODY" | jq -r '.versions[].String // empty')
+# Fetch releases to show what will be deleted
+RELEASE_LIST=$(list_all "$HUB_URL/namespaces/$NAMESPACE/resources/$RESOURCE/releases" releases)
+RELEASE_COUNT=$(jq 'length' <<<"$RELEASE_LIST")
+PUBLIC_COUNT=$(jq 'map(select(.public == true)) | length' <<<"$RELEASE_LIST")
 
 echo "Resource: $NAMESPACE/$RESOURCE"
-echo "Versions: $VERSION_COUNT"
-if [ -n "$VERSIONS" ]; then
-    echo "$VERSIONS" | sed 's/^/  /'
-fi
+echo "Releases: $RELEASE_COUNT"
+jq -r '.[] | "  \(.version)" + (if .public == true then " (public)" else "" end)' <<<"$RELEASE_LIST"
 echo ""
+
+if [ "$PUBLIC_COUNT" -gt 0 ]; then
+    echo "$PUBLIC_COUNT public releases cannot be deleted, so the resource will be kept."
+    echo ""
+    PROMPT="Delete the releases that are not public? [y/N] "
+else
+    PROMPT="Delete this resource and all its releases? [y/N] "
+fi
 
 # Confirm deletion
 if [ "$SKIP_CONFIRM" = false ]; then
-    read -r -p "Delete this resource and all its versions? [y/N] " confirm
+    read -r -p "$PROMPT" confirm
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
         echo "Aborted"
         exit 0
     fi
 fi
 
-# Delete all versions first
-for version in $VERSIONS; do
-    echo "Deleting version $version..."
-    curl -s -X DELETE "$HUB_URL/namespaces/$NAMESPACE/resources/$RESOURCE/versions/$version" > /dev/null
-done
+# Delete all releases that are not public first
+FAILED=0
+while read -r version; do
+    if [ -z "$version" ]; then
+        continue
+    fi
+    echo "Deleting release $version..."
+    if ! hub_delete "$HUB_URL/namespaces/$NAMESPACE/resources/$RESOURCE/releases/$version"; then
+        FAILED=$((FAILED + 1))
+    fi
+done <<<"$(jq -r '.[] | select(.public != true) | .version' <<<"$RELEASE_LIST")"
+
+if [ "$PUBLIC_COUNT" -gt 0 ] || [ "$FAILED" -gt 0 ]; then
+    echo "Resource '$NAMESPACE/$RESOURCE' kept: $PUBLIC_COUNT public releases, $FAILED failed deletes"
+    exit 1
+fi
 
 # Delete the resource
 echo "Deleting resource '$NAMESPACE/$RESOURCE'..."
-RESPONSE=$(curl -X DELETE "$HUB_URL/namespaces/$NAMESPACE/resources/$RESOURCE" \
-    -w "\n%{http_code}" \
-    --max-time 10 \
-    -s)
-
-HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-BODY=$(echo "$RESPONSE" | sed '$d')
-
-if [ "$HTTP_CODE" = "204" ] || [ "$HTTP_CODE" = "200" ]; then
+if hub_delete "$HUB_URL/namespaces/$NAMESPACE/resources/$RESOURCE"; then
     echo "Resource '$NAMESPACE/$RESOURCE' deleted successfully"
-elif [ "$HTTP_CODE" = "404" ]; then
-    echo "Error: Resource '$NAMESPACE/$RESOURCE' not found"
-    exit 1
 else
-    echo "Error: HTTP $HTTP_CODE"
-    if [ -n "$BODY" ]; then
-        echo "$BODY" | jq '.' 2>/dev/null || echo "$BODY"
-    fi
     exit 1
 fi

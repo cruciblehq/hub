@@ -26,10 +26,10 @@ HUB_URL=${2:-http://hub.cruciblehq.xyz:8080}
 echo "Creating namespace '$NAMESPACE' on $HUB_URL..."
 
 # Create namespace via API
-RESPONSE=$(curl -X POST "$HUB_URL/namespaces" \
+RESPONSE=$(curl -X PUT "$HUB_URL/namespaces/$NAMESPACE" \
     -H "Content-Type: application/vnd.crucible.namespace-info.v0+json" \
     -H "Accept: application/vnd.crucible.namespace.v0+json" \
-    -d "{\"name\":\"$NAMESPACE\",\"description\":\"\"}" \
+    -d "{\"description\":\"\"}" \
     -w "\n%{http_code}" \
     --max-time 10 \
     -s)
