@@ -1,145 +1,168 @@
 package server
 
-// import (
-// 	"bytes"
-// 	"context"
-// 	"net/http"
-// 	"net/http/httptest"
-// 	"strings"
-// 	"testing"
+import (
+	"context"
+	"testing"
 
-// 	"github.com/cruciblehq/spec/registry"
-// )
+	"github.com/cruciblehq/spec/registry"
+)
 
-// func TestListResources(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		listResourcesFn: func(ctx context.Context, namespace string, page registry.Page) (*registry.ResourceList, error) {
-// 			return &registry.ResourceList{
-// 				Resources: []registry.Resource{
-// 					{Name: "widget", Type: "widget", Description: "Test widget"},
-// 				},
-// 			}, nil
-// 		},
-// 	}
+func newNamespaceClient(t *testing.T) *registry.Client {
+	t.Helper()
+	_, client := newStoreServer(t)
+	if _, err := client.CreateNamespace(context.Background(), "crucible", registry.NamespaceInfo{}); err != nil {
+		t.Fatalf("create namespace: %v", err)
+	}
+	return client
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestCreateResource(t *testing.T) {
+	client := newNamespaceClient(t)
 
-// 	handler.ServeHTTP(w, req)
+	res, err := client.CreateResource(context.Background(), "crucible", "machine-default", registry.ResourceInfo{Type: "machine", Description: "default machine"})
+	if err != nil {
+		t.Fatalf("CreateResource() = %v", err)
+	}
+	if res.Name != "machine-default" {
+		t.Errorf("Name = %q, want %q", res.Name, "machine-default")
+	}
+	if res.Type != "machine" {
+		t.Errorf("Type = %q, want %q", res.Type, "machine")
+	}
+	if res.Description != "default machine" {
+		t.Errorf("Description = %q, want %q", res.Description, "default machine")
+	}
+}
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+func TestCreateResource_Exists(t *testing.T) {
+	client := newNamespaceClient(t)
+	ctx := context.Background()
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	if !strings.Contains(w.Body.String(), "widget") {
-// 		t.Errorf("expected response to contain resource name")
-// 	}
-// }
+	_, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"})
+	assertCode(t, err, registry.ErrorCodeResourceExists)
+}
 
-// func TestCreateResource(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		createResourceFn: func(ctx context.Context, namespace string, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
-// 			return &registry.Resource{
-// 				Namespace:   namespace,
-// 				Name:        resource,
-// 				Type:        info.Type,
-// 				Description: info.Description,
-// 				CreatedAt:   1234567890,
-// 			}, nil
-// 		},
-// 	}
+func TestCreateResource_NamespaceNotFound(t *testing.T) {
+	_, client := newStoreServer(t)
 
-// 	handler := NewHandler(mock)
-// 	body := `{"type":"widget","description":"Test widget"}`
-// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.resource-info.v0+json")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+	_, err := client.CreateResource(context.Background(), "crucible", "machine-default", registry.ResourceInfo{Type: "machine"})
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestReadResource(t *testing.T) {
+	client := newNamespaceClient(t)
+	ctx := context.Background()
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	if w.Code != http.StatusCreated {
-// 		t.Errorf("expected status 201, got %d", w.Code)
-// 	}
+	res, err := client.ReadResource(ctx, "crucible", "machine-default")
+	if err != nil {
+		t.Fatalf("ReadResource() = %v", err)
+	}
+	if res.Namespace != "crucible" {
+		t.Errorf("Namespace = %q, want %q", res.Namespace, "crucible")
+	}
+	if res.LatestVersion != nil {
+		t.Errorf("LatestVersion = %q, want nil", *res.LatestVersion)
+	}
+}
 
-// 	location := w.Header().Get("Location")
-// 	if !strings.Contains(location, "/resources/widget") {
-// 		t.Errorf("expected Location header with resource path, got %s", location)
-// 	}
-// }
+func TestReadResource_NotFound(t *testing.T) {
+	client := newNamespaceClient(t)
 
-// func TestReadResource(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		readResourceFn: func(ctx context.Context, namespace string, resource string) (*registry.Resource, error) {
-// 			return &registry.Resource{
-// 				Namespace:   namespace,
-// 				Name:        resource,
-// 				Type:        "widget",
-// 				Description: "Test widget",
-// 				CreatedAt:   1234567890,
-// 			}, nil
-// 		},
-// 	}
+	_, err := client.ReadResource(context.Background(), "crucible", "machine-default")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestUpdateResource(t *testing.T) {
+	client := newNamespaceClient(t)
+	ctx := context.Background()
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine", Description: "old"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler.ServeHTTP(w, req)
+	res, err := client.UpdateResource(ctx, "crucible", "machine-default", registry.ResourceUpdate{Description: "new"})
+	if err != nil {
+		t.Fatalf("UpdateResource() = %v", err)
+	}
+	if res.Description != "new" {
+		t.Errorf("Description = %q, want %q", res.Description, "new")
+	}
+}
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+func TestUpdateResource_NotFound(t *testing.T) {
+	client := newNamespaceClient(t)
 
-// 	if !strings.Contains(w.Body.String(), "widget") {
-// 		t.Errorf("expected response to contain resource name")
-// 	}
-// }
+	_, err := client.UpdateResource(context.Background(), "crucible", "machine-default", registry.ResourceUpdate{})
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// func TestUpdateResource(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		updateResourceFn: func(ctx context.Context, namespace string, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
-// 			return &registry.Resource{
-// 				Namespace:   namespace,
-// 				Name:        resource,
-// 				Type:        "widget",
-// 				Description: update.Description,
-// 				CreatedAt:   1234567890,
-// 			}, nil
-// 		},
-// 	}
+func TestRemoveResource(t *testing.T) {
+	client := newNamespaceClient(t)
+	ctx := context.Background()
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler := NewHandler(mock)
-// 	body := `{"description":"Updated description"}`
-// 	req := httptest.NewRequest("PATCH", "/namespaces/test/resources/widget", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.resource-update.v0+json")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+	if err := client.RemoveResource(ctx, "crucible", "machine-default"); err != nil {
+		t.Fatalf("RemoveResource() = %v", err)
+	}
+	_, err := client.ReadResource(ctx, "crucible", "machine-default")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestRemoveResource_NotFound(t *testing.T) {
+	client := newNamespaceClient(t)
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
-// }
+	err := client.RemoveResource(context.Background(), "crucible", "machine-default")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// func TestDeleteResource(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		deleteResourceFn: func(ctx context.Context, namespace string, resource string) error {
-// 			return nil
-// 		},
-// 	}
+func TestRemoveResource_NotEmpty(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	createRelease(t, client, "1.0.0")
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("DELETE", "/namespaces/test/resources/widget", nil)
-// 	w := httptest.NewRecorder()
+	err := client.RemoveResource(context.Background(), "crucible", "machine-default")
+	assertCode(t, err, registry.ErrorCodeResourceNotEmpty)
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestListResources(t *testing.T) {
+	client := newNamespaceClient(t)
+	ctx := context.Background()
+	if _, err := client.CreateResource(ctx, "crucible", "alpha", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.CreateResource(ctx, "crucible", "beta", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	if w.Code != http.StatusNoContent {
-// 		t.Errorf("expected status 204, got %d", w.Code)
-// 	}
-// }
+	first, err := client.ListResources(ctx, "crucible", registry.Page{Limit: 1})
+	if err != nil {
+		t.Fatalf("ListResources() = %v", err)
+	}
+	if len(first.Resources) != 1 || first.Resources[0].Name != "alpha" {
+		t.Fatalf("first page = %+v, want alpha", first.Resources)
+	}
+
+	second, err := client.ListResources(ctx, "crucible", registry.Page{Cursor: first.NextCursor, Limit: 1})
+	if err != nil {
+		t.Fatalf("ListResources() = %v", err)
+	}
+	if len(second.Resources) != 1 || second.Resources[0].Name != "beta" {
+		t.Fatalf("second page = %+v, want beta", second.Resources)
+	}
+	if second.NextCursor != "" {
+		t.Errorf("NextCursor = %q, want empty", second.NextCursor)
+	}
+}
+
+func TestListResources_NamespaceNotFound(t *testing.T) {
+	_, client := newStoreServer(t)
+
+	_, err := client.ListResources(context.Background(), "crucible", registry.Page{})
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}

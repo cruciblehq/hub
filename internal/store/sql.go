@@ -17,7 +17,7 @@ func mustReadSQL(path string) string {
 // Schema definition for creating all registry tables.
 //
 // All foreign key constraints use ON DELETE RESTRICT to prevent accidental
-// data loss. Deletion must be done bottom-up (releases first, then resources,
+// data loss. Removal must be done bottom-up (releases first, then resources,
 // then namespaces).
 //
 // Archive data is stored within the releases table (digest, size, path). A
@@ -29,7 +29,7 @@ var (
 	sqlNamespacesGet    = mustReadSQL("sql/namespaces/get.sql")    // Get namespace details
 	sqlNamespacesList   = mustReadSQL("sql/namespaces/list.sql")   // List all namespaces
 	sqlNamespacesUpdate = mustReadSQL("sql/namespaces/update.sql") // Update namespace description
-	sqlNamespacesDelete = mustReadSQL("sql/namespaces/delete.sql") // Delete namespace (requires no resources)
+	sqlNamespacesRemove = mustReadSQL("sql/namespaces/remove.sql") // Remove namespace (requires no resources)
 )
 
 var (
@@ -39,7 +39,7 @@ var (
 	sqlResourcesSetLatestVersion = mustReadSQL("sql/resources/set_latest_version.sql") // Set version of highest public release
 	sqlResourcesList             = mustReadSQL("sql/resources/list.sql")               // List resources in namespace
 	sqlResourcesUpdate           = mustReadSQL("sql/resources/update.sql")             // Update resource description
-	sqlResourcesDelete           = mustReadSQL("sql/resources/delete.sql")             // Delete resource (requires no releases)
+	sqlResourcesRemove           = mustReadSQL("sql/resources/remove.sql")             // Remove resource (requires no releases)
 )
 
 var (
@@ -49,5 +49,5 @@ var (
 	sqlReleasesList           = mustReadSQL("sql/releases/list.sql")             // List a page of releases for resource
 	sqlReleasesListPublic     = mustReadSQL("sql/releases/list_public.sql")      // List versions of public releases for resource
 	sqlReleasesMakePublic     = mustReadSQL("sql/releases/make_public.sql")      // Make release public
-	sqlReleasesDelete         = mustReadSQL("sql/releases/delete.sql")           // Delete release
+	sqlReleasesRemove         = mustReadSQL("sql/releases/remove.sql")           // Remove release
 )

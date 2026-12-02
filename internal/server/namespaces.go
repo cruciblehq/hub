@@ -82,13 +82,13 @@ func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
 }
 
-// Permanently deletes a namespace.
+// Permanently removes a namespace.
 //
-// A namespace that has resources cannot be deleted. Deleting a namespace that
+// A namespace that has resources cannot be removed. Removing a namespace that
 // does not exist fails.
-func (h *Handler) deleteNamespace(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) removeNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
-	if err := h.registry.DeleteNamespace(r.Context(), namespace); err != nil {
+	if err := h.registry.RemoveNamespace(r.Context(), namespace); err != nil {
 		h.failWithError(w, r, err)
 		return
 	}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/registry"
 )
 
@@ -23,9 +24,40 @@ func assertCode(t *testing.T, err error, want registry.ErrorCode) {
 	}
 }
 
+func machinePackage(t *testing.T, version string) *bytes.Reader {
+	t.Helper()
+	return bytes.NewReader(buildPackage(t, "crucible/machine-default", manifest.TypeMachine, version))
+}
+
+func otherMachineBuild(t *testing.T, version string) *bytes.Reader {
+	t.Helper()
+	return bytes.NewReader(encodePackage(t, &manifest.Manifest{
+		Resource: manifest.Resource{Type: manifest.TypeMachine, Name: "crucible/machine-default", Description: "another build", Version: version},
+		Config:   &manifest.Machine{},
+	}))
+}
+
+func archiveFiles(t *testing.T, s *SQLStore) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(s.archiveRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			files = append(files, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
 func pushRelease(t *testing.T, s *SQLStore, ctx context.Context, version string, public bool) {
 	t.Helper()
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", version, registry.ReleaseInfo{}, bytes.NewReader([]byte(version))); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", version, registry.ReleaseInfo{}, machinePackage(t, version)); err != nil {
 		t.Fatalf("create %s: %v", version, err)
 	}
 	if !public {
@@ -76,15 +108,18 @@ func TestCreateReleaseRefusesAnotherBuild(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader([]byte("changed")))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, otherMachineBuild(t, "0.2.0"))
 	assertCode(t, err, registry.ErrorCodeReleaseExists)
 }
 
 func TestCreateReleaseRefusesSameBuildAgain(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	pushRelease(t, s, ctx, "0.2.0", false)
+	pkg := buildPackage(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg)); err != nil {
+		t.Fatalf("create: %v", err)
+	}
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader([]byte("0.2.0")))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg))
 	assertCode(t, err, registry.ErrorCodeReleaseExists)
 }
 
@@ -92,22 +127,79 @@ func TestCreateReleaseRefusesPublicRelease(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", true)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader([]byte("changed")))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, otherMachineBuild(t, "0.2.0"))
 	assertCode(t, err, registry.ErrorCodeReleaseExists)
+}
+
+func TestCreateReleaseCanonicalVersion(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+
+	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "v1.2.3+a", registry.ReleaseInfo{}, machinePackage(t, "1.2.3"))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if rel.Version != "1.2.3" {
+		t.Errorf("Version = %q, want %q", rel.Version, "1.2.3")
+	}
+
+	read, err := s.ReadRelease(ctx, "crucible", "machine-default", "1.2.3")
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if read.Version != "1.2.3" {
+		t.Errorf("Version = %q, want %q", read.Version, "1.2.3")
+	}
+}
+
+func TestCreateReleaseBuildMetadataIsSameVersion(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+	pushRelease(t, s, ctx, "1.2.3", false)
+
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3+b", registry.ReleaseInfo{}, otherMachineBuild(t, "1.2.3"))
+	assertCode(t, err, registry.ErrorCodeReleaseExists)
+}
+
+func TestCreateReleaseInvalidVersion(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "not a version", registry.ReleaseInfo{}, machinePackage(t, "1.2.3"))
+	assertCode(t, err, registry.ErrorCodeBadRequest)
+}
+
+func TestCreateReleaseBadPackageRecordsNothing(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+	pkg := buildPackage(t, "crucible/other", manifest.TypeMachine, "1.2.3")
+
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3", registry.ReleaseInfo{}, bytes.NewReader(pkg))
+	assertCode(t, err, registry.ErrorCodeBadRequest)
+
+	_, err = s.ReadRelease(ctx, "crucible", "machine-default", "1.2.3")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+	if files := archiveFiles(t, s); len(files) != 0 {
+		t.Errorf("archive files = %v, want none", files)
+	}
+}
+
+func TestCreateReleasePackageOfOtherVersion(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3", registry.ReleaseInfo{}, machinePackage(t, "1.2.4"))
+	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
 func TestCreateReleaseCreatesPrivateRelease(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
+	pkg := buildPackage(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
 
-	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader([]byte("build")))
+	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	if rel.Public {
 		t.Error("Public = true, want false")
 	}
-	if rel.Size != 5 {
-		t.Errorf("Size = %d, want 5", rel.Size)
+	if rel.Size != int64(len(pkg)) {
+		t.Errorf("Size = %d, want %d", rel.Size, len(pkg))
 	}
 	if err := rel.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
@@ -117,7 +209,7 @@ func TestCreateReleaseCreatesPrivateRelease(t *testing.T) {
 func TestCreateReleaseMissingResource(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	_, err := s.CreateRelease(ctx, "crucible", "missing", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader([]byte("build")))
+	_, err := s.CreateRelease(ctx, "crucible", "missing", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "crucible/missing", manifest.TypeMachine, "0.2.0")))
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
@@ -125,27 +217,15 @@ func TestCreateReleaseFailedReadRecordsNothing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	broken := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(errors.New("connection lost")))
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, broken); err == nil {
-		t.Fatal("CreateRelease() = nil, want an error")
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, broken)
+	if !errors.Is(err, ErrReceiveArchive) {
+		t.Fatalf("CreateRelease() = %v, want %v", err, ErrReceiveArchive)
 	}
 
-	_, err := s.ReadRelease(ctx, "crucible", "machine-default", "0.2.0")
+	_, err = s.ReadRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 
-	var files []string
-	err = filepath.WalkDir(s.archiveRoot, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			files = append(files, path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(files) != 0 {
+	if files := archiveFiles(t, s); len(files) != 0 {
 		t.Errorf("archive files = %v, want none", files)
 	}
 }
@@ -154,7 +234,7 @@ func TestCreateReleaseBelowPublicOnSameLine(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.3", true)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, bytes.NewReader([]byte("0.2.1")))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, machinePackage(t, "0.2.1"))
 	assertCode(t, err, registry.ErrorCodeReleaseSuperseded)
 }
 
@@ -162,7 +242,7 @@ func TestCreateReleasePrereleaseBelowPublic(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", true)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0-dev.1", registry.ReleaseInfo{}, bytes.NewReader([]byte("0.2.0-dev.1")))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0-dev.1", registry.ReleaseInfo{}, machinePackage(t, "0.2.0-dev.1"))
 	assertCode(t, err, registry.ErrorCodeReleaseSuperseded)
 }
 
@@ -170,7 +250,7 @@ func TestCreateReleaseOnOlderLine(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "1.0.0", true)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.9.4", registry.ReleaseInfo{}, bytes.NewReader([]byte("0.9.4"))); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.9.4", registry.ReleaseInfo{}, machinePackage(t, "0.9.4")); err != nil {
 		t.Fatalf("create 0.9.4: %v", err)
 	}
 }
@@ -179,7 +259,7 @@ func TestCreateReleaseBelowPrivateRelease(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.3", false)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, bytes.NewReader([]byte("0.2.1"))); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, machinePackage(t, "0.2.1")); err != nil {
 		t.Fatalf("create 0.2.1: %v", err)
 	}
 }
@@ -193,42 +273,84 @@ func TestMakeReleasePublicBelowPublicOnSameLine(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeReleaseSuperseded)
 }
 
-func TestDeleteReleasePublicIsRefused(t *testing.T) {
+func TestRemoveReleasePublicIsRefused(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", true)
 
-	err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0")
+	err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeReleasePublic)
 }
 
-func TestDeleteReleasePrivate(t *testing.T) {
+func TestRemoveReleasePrivate(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
 
-	if err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
-		t.Fatalf("delete: %v", err)
+	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 }
 
-func TestDeleteReleaseMissing(t *testing.T) {
+func TestRemoveReleaseCanonicalVersion(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
+	pushRelease(t, s, ctx, "0.2.0", false)
 
-	err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0")
+	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "v0.2.0+a"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	_, err := s.ReadRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestDeleteReleaseMissingResource(t *testing.T) {
+func TestRemoveReleaseVersionCanBeReused(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+	pushRelease(t, s, ctx, "0.2.0", false)
+	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, otherMachineBuild(t, "0.2.0")); err != nil {
+		t.Fatalf("create again: %v", err)
+	}
+}
+
+func TestMakeReleasePublicCanonicalVersion(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+	pushRelease(t, s, ctx, "0.2.0", false)
+
+	rel, err := s.MakeReleasePublic(ctx, "crucible", "machine-default", "v0.2.0")
+	if err != nil {
+		t.Fatalf("make public: %v", err)
+	}
+	if !rel.Public {
+		t.Error("Public = false, want true")
+	}
+	if rel.Version != "0.2.0" {
+		t.Errorf("Version = %q, want %q", rel.Version, "0.2.0")
+	}
+}
+
+func TestRemoveReleaseMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.DeleteRelease(ctx, "crucible", "missing", "0.2.0")
+	err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
+
+func TestRemoveReleaseMissingResource(t *testing.T) {
+	s, _, ctx := newStoreForTest(t)
+
+	err := s.RemoveRelease(ctx, "crucible", "missing", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
 func TestDownloadArchive(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	pushRelease(t, s, ctx, "0.2.0", false)
+	pkg := buildPackage(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg)); err != nil {
+		t.Fatalf("create: %v", err)
+	}
 
-	r, err := s.DownloadArchive(ctx, "crucible", "machine-default", "0.2.0")
+	r, err := s.DownloadArchive(ctx, "crucible", "machine-default", "v0.2.0")
 	if err != nil {
 		t.Fatalf("download: %v", err)
 	}
@@ -237,8 +359,8 @@ func TestDownloadArchive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if string(data) != "0.2.0" {
-		t.Errorf("archive = %q, want %q", data, "0.2.0")
+	if !bytes.Equal(data, pkg) {
+		t.Errorf("archive has %d bytes, want the %d bytes uploaded", len(data), len(pkg))
 	}
 }
 
@@ -603,35 +725,35 @@ func TestReadResourceReleaseCount(t *testing.T) {
 	}
 }
 
-func TestDeleteResourceWithReleases(t *testing.T) {
+func TestRemoveResourceWithReleases(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
 
-	err := s.DeleteResource(ctx, "crucible", "machine-default")
+	err := s.RemoveResource(ctx, "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeResourceNotEmpty)
 }
 
-func TestDeleteResourceEmpty(t *testing.T) {
+func TestRemoveResourceEmpty(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	if err := s.DeleteResource(ctx, "crucible", "machine-default"); err != nil {
-		t.Fatalf("delete: %v", err)
+	if err := s.RemoveResource(ctx, "crucible", "machine-default"); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 	_, err := s.ReadResource(ctx, "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestDeleteResourceMissing(t *testing.T) {
+func TestRemoveResourceMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.DeleteResource(ctx, "crucible", "missing")
+	err := s.RemoveResource(ctx, "crucible", "missing")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestDeleteResourceMissingNamespace(t *testing.T) {
+func TestRemoveResourceMissingNamespace(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.DeleteResource(ctx, "missing", "machine-default")
+	err := s.RemoveResource(ctx, "missing", "machine-default")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
@@ -700,37 +822,37 @@ func TestCreateResourceInvalidName(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
-func TestDeleteNamespaceWithResources(t *testing.T) {
+func TestRemoveNamespaceWithResources(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.DeleteNamespace(ctx, "crucible")
+	err := s.RemoveNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNamespaceNotEmpty)
 }
 
-func TestDeleteNamespaceEmpty(t *testing.T) {
+func TestRemoveNamespaceEmpty(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	if err := s.DeleteResource(ctx, "crucible", "machine-default"); err != nil {
-		t.Fatalf("delete resource: %v", err)
+	if err := s.RemoveResource(ctx, "crucible", "machine-default"); err != nil {
+		t.Fatalf("remove resource: %v", err)
 	}
 
-	if err := s.DeleteNamespace(ctx, "crucible"); err != nil {
-		t.Fatalf("delete: %v", err)
+	if err := s.RemoveNamespace(ctx, "crucible"); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 	_, err := s.ReadNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestDeleteNamespaceMissing(t *testing.T) {
+func TestRemoveNamespaceMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.DeleteNamespace(ctx, "missing")
+	err := s.RemoveNamespace(ctx, "missing")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestDeleteNamespaceWithResourcesKeepsNamespace(t *testing.T) {
+func TestRemoveNamespaceWithResourcesKeepsNamespace(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.DeleteNamespace(ctx, "crucible")
+	err := s.RemoveNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNamespaceNotEmpty)
 	if _, err := s.ReadNamespace(ctx, "crucible"); err != nil {
 		t.Errorf("ReadNamespace() = %v, want nil", err)

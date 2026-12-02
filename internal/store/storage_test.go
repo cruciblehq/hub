@@ -1,7 +1,6 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
@@ -22,7 +21,7 @@ func newStoreForTest(t *testing.T) (*SQLStore, *sql.DB, context.Context) {
 	dbPath := filepath.Join(root, "hub.db")
 	archiveRoot := filepath.Join(root, "archives")
 
-	db, err := sql.Open("sqlite", fmt.Sprintf("%s?_pragma=foreign_keys(1)", dbPath))
+	db, err := sql.Open("sqlite", fmt.Sprintf("%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate", dbPath))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -46,15 +45,15 @@ func newStoreForTest(t *testing.T) (*SQLStore, *sql.DB, context.Context) {
 func TestCreateReleaseKeepsFirstBuild(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, bytes.NewReader(bytes.Repeat([]byte("a"), 1024))); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machinePackage(t, "0.1.0")); err != nil {
 		t.Fatalf("first create: %v", err)
 	}
-	first, err := s.getArchivePath(ctx, "crucible", "machine-default", "0.1.0")
+	first, err := getArchivePath(ctx, s.db, "crucible", "machine-default", "0.1.0")
 	if err != nil {
 		t.Fatalf("archive path: %v", err)
 	}
 
-	_, err = s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, bytes.NewReader(bytes.Repeat([]byte("b"), 2048)))
+	_, err = s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, otherMachineBuild(t, "0.1.0"))
 	assertCode(t, err, registry.ErrorCodeReleaseExists)
 
 	if _, err := os.Stat(first); err != nil {
@@ -69,39 +68,39 @@ func TestCreateReleaseKeepsFirstBuild(t *testing.T) {
 	}
 }
 
-func TestDeleteReleaseRemovesArchiveFile(t *testing.T) {
+func TestRemoveReleaseRemovesArchiveFile(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, bytes.NewReader(bytes.Repeat([]byte("z"), 4096))); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machinePackage(t, "0.1.0")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	path, err := s.getArchivePath(ctx, "crucible", "machine-default", "0.1.0")
+	path, err := getArchivePath(ctx, s.db, "crucible", "machine-default", "0.1.0")
 	if err != nil {
 		t.Fatalf("archive path: %v", err)
 	}
 
-	if err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.1.0"); err != nil {
-		t.Fatalf("delete release: %v", err)
+	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.1.0"); err != nil {
+		t.Fatalf("remove release: %v", err)
 	}
 
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("expected archive to be removed after delete, stat err=%v", err)
+		t.Fatalf("expected archive to be removed after remove, stat err=%v", err)
 	}
 }
 
 func TestStartupCleanupRemovesOrphanArchiveFiles(t *testing.T) {
 	s, db, ctx := newStoreForTest(t)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, bytes.NewReader(bytes.Repeat([]byte("x"), 1024))); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machinePackage(t, "0.1.0")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	path, err := s.getArchivePath(ctx, "crucible", "machine-default", "0.1.0")
+	path, err := getArchivePath(ctx, s.db, "crucible", "machine-default", "0.1.0")
 	if err != nil {
 		t.Fatalf("archive path: %v", err)
 	}
 
-	if err := s.deleteRelease(ctx, "crucible", "machine-default", "0.1.0"); err != nil {
-		t.Fatalf("raw delete release: %v", err)
+	if err := removeRelease(ctx, s.db, "crucible", "machine-default", "0.1.0"); err != nil {
+		t.Fatalf("raw remove release: %v", err)
 	}
 
 	fresh, err := New(ctx, db, s.archiveRoot, nil)

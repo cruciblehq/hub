@@ -4,12 +4,13 @@ resource:
   type: service
   name: crucible/hub
   version: 0.1.0
+  description: Crucible resource registry.
 
 entrypoint: ["/app/hub"]
 
 stages:
   - name: builder
-    from: crucible/runtime-go 0.2.0
+    from: crucible/runtime-go 0.1.0
     steps:
       - workdir: /app
       - copy: go.mod /app/go.mod

@@ -8,14 +8,22 @@ import (
 	"github.com/cruciblehq/spec/registry"
 )
 
+// Runs SQL statements, either directly on the database or inside a transaction.
+// Both [*sql.DB] and [*sql.Tx] implement it.
+type queryer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // Executes an INSERT statement for namespace.
 //
 // Returns the created namespace with initialized timestamps on success, or the
 // raw database error on failure without any translation or logging.
-func (s *SQLStore) insertNamespace(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
+func insertNamespace(ctx context.Context, q queryer, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
 	now := time.Now().Unix()
 
-	_, err := s.db.ExecContext(ctx, sqlNamespacesInsert,
+	_, err := q.ExecContext(ctx, sqlNamespacesInsert,
 		namespace,
 		info.Description,
 		now, // created_at
@@ -38,11 +46,11 @@ func (s *SQLStore) insertNamespace(ctx context.Context, namespace string, info r
 //
 // Returns sql.ErrNoRows if the namespace does not exist. Returns the namespace
 // with its resource count on success.
-func (s *SQLStore) getNamespace(ctx context.Context, name string) (*registry.Namespace, error) {
+func getNamespace(ctx context.Context, q queryer, name string) (*registry.Namespace, error) {
 
 	var ns registry.Namespace
 
-	if err := s.db.QueryRowContext(ctx, sqlNamespacesGet, name).Scan(
+	if err := q.QueryRowContext(ctx, sqlNamespacesGet, name).Scan(
 		&ns.Name,
 		&ns.Description,
 		&ns.ResourceCount,
@@ -59,10 +67,10 @@ func (s *SQLStore) getNamespace(ctx context.Context, name string) (*registry.Nam
 //
 // Returns the updated namespace on success, sql.ErrNoRows if the namespace does
 // not exist, or the raw database error on failure without any translation or logging.
-func (s *SQLStore) updateNamespace(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
+func updateNamespace(ctx context.Context, q queryer, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
 	now := time.Now().Unix()
 
-	result, err := s.db.ExecContext(ctx, sqlNamespacesUpdate, update.Description, now, namespace)
+	result, err := q.ExecContext(ctx, sqlNamespacesUpdate, update.Description, now, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -74,16 +82,16 @@ func (s *SQLStore) updateNamespace(ctx context.Context, namespace string, update
 	// Return updated namespace - need to query for created_at. We could use a
 	// RETURNING clause, but the cost would be to lose compatibility with some
 	// databases, like MySQL.
-	return s.getNamespace(ctx, namespace)
+	return getNamespace(ctx, q, namespace)
 }
 
 // Executes a DELETE statement for a namespace.
 //
 // Returns the raw database error on failure without any translation or logging.
-// Foreign key constraints also prevent deletion if the namespace contains
-// resources, but [SQLStore.DeleteNamespace] checks for them first.
-func (s *SQLStore) deleteNamespace(ctx context.Context, namespace string) error {
-	_, err := s.db.ExecContext(ctx, sqlNamespacesDelete, namespace)
+// Foreign key constraints also prevent removal if the namespace contains
+// resources, but [SQLStore.RemoveNamespace] checks for them first.
+func removeNamespace(ctx context.Context, q queryer, namespace string) error {
+	_, err := q.ExecContext(ctx, sqlNamespacesRemove, namespace)
 	return err
 }
 
@@ -91,10 +99,10 @@ func (s *SQLStore) deleteNamespace(ctx context.Context, namespace string) error 
 //
 // Returns the created resource with initialized timestamps on success, or the
 // raw database error on failure without any translation or logging.
-func (s *SQLStore) insertResource(ctx context.Context, namespace, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
+func insertResource(ctx context.Context, q queryer, namespace, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
 	now := time.Now().Unix()
 
-	_, err := s.db.ExecContext(ctx, sqlResourcesInsert, namespace, resource, info.Type, info.Description, now, now)
+	_, err := q.ExecContext(ctx, sqlResourcesInsert, namespace, resource, info.Type, info.Description, now, now)
 	if err != nil {
 		return nil, err
 	}
@@ -114,8 +122,8 @@ func (s *SQLStore) insertResource(ctx context.Context, namespace, resource strin
 // Returns sql.ErrNoRows if the resource does not exist. Returns the resource
 // with its release count and the version of its highest public release on
 // success.
-func (s *SQLStore) getResource(ctx context.Context, namespace, resource string) (*registry.Resource, error) {
-	res, err := scanResource(s.db.QueryRowContext(ctx, sqlResourcesGet, namespace, resource).Scan)
+func getResource(ctx context.Context, q queryer, namespace, resource string) (*registry.Resource, error) {
+	res, err := scanResource(q.QueryRowContext(ctx, sqlResourcesGet, namespace, resource).Scan)
 	if err != nil {
 		return nil, err
 	}
@@ -142,10 +150,10 @@ func scanResource(scan func(dest ...any) error) (registry.Resource, error) {
 //
 // Returns the updated resource on success, sql.ErrNoRows if the resource does
 // not exist, or the raw database error on failure without any translation or logging.
-func (s *SQLStore) updateResource(ctx context.Context, namespace, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
+func updateResource(ctx context.Context, q queryer, namespace, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
 	now := time.Now().Unix()
 
-	result, err := s.db.ExecContext(ctx, sqlResourcesUpdate, update.Description, now, namespace, resource)
+	result, err := q.ExecContext(ctx, sqlResourcesUpdate, update.Description, now, namespace, resource)
 	if err != nil {
 		return nil, err
 	}
@@ -157,15 +165,15 @@ func (s *SQLStore) updateResource(ctx context.Context, namespace, resource strin
 	// Return updated resource - need to query for created_at.  We could use a
 	// RETURNING clause, but the cost would be to lose compatibility with some
 	// databases, like MySQL.
-	return s.getResource(ctx, namespace, resource)
+	return getResource(ctx, q, namespace, resource)
 }
 
 // Executes a DELETE statement for a resource.
 //
 // Returns the raw database error on failure without any translation or logging.
-// Foreign key constraints prevent deletion if the resource contains releases.
-func (s *SQLStore) deleteResource(ctx context.Context, namespace, resource string) error {
-	_, err := s.db.ExecContext(ctx, sqlResourcesDelete, namespace, resource)
+// Foreign key constraints prevent removal if the resource contains releases.
+func removeResource(ctx context.Context, q queryer, namespace, resource string) error {
+	_, err := q.ExecContext(ctx, sqlResourcesRemove, namespace, resource)
 	return err
 }
 
@@ -173,20 +181,20 @@ func (s *SQLStore) deleteResource(ctx context.Context, namespace, resource strin
 //
 // The archive at path has the given digest and size. Returns the raw database
 // error on failure without any translation or logging.
-func (s *SQLStore) insertRelease(ctx context.Context, namespace, resource, version, digest, path string, size int64) error {
+func insertRelease(ctx context.Context, q queryer, namespace, resource, version, digest, path string, size int64) error {
 	now := time.Now().Unix()
 
-	_, err := s.db.ExecContext(ctx, sqlReleasesInsert, namespace, resource, version, digest, size, path, now, now)
+	_, err := q.ExecContext(ctx, sqlReleasesInsert, namespace, resource, version, digest, size, path, now, now)
 	return err
 }
 
 // Queries a release by namespace, resource, and version from the database.
 //
 // Returns sql.ErrNoRows if the release does not exist.
-func (s *SQLStore) getRelease(ctx context.Context, namespace, resource, version string) (*registry.Release, error) {
+func getRelease(ctx context.Context, q queryer, namespace, resource, version string) (*registry.Release, error) {
 	var rel registry.Release
 
-	err := s.db.QueryRowContext(ctx, sqlReleasesGet, namespace, resource, version).Scan(
+	err := q.QueryRowContext(ctx, sqlReleasesGet, namespace, resource, version).Scan(
 		&rel.Version, &rel.Public, &rel.Digest, &rel.Size, &rel.CreatedAt, &rel.UpdatedAt,
 	)
 	if err != nil {
@@ -202,9 +210,9 @@ func (s *SQLStore) getRelease(ctx context.Context, namespace, resource, version 
 // Queries the file system path of a release's archive.
 //
 // Returns sql.ErrNoRows if the release does not exist.
-func (s *SQLStore) getArchivePath(ctx context.Context, namespace, resource, version string) (string, error) {
+func getArchivePath(ctx context.Context, q queryer, namespace, resource, version string) (string, error) {
 	var path string
-	if err := s.db.QueryRowContext(ctx, sqlReleasesGetArchivePath, namespace, resource, version).Scan(&path); err != nil {
+	if err := q.QueryRowContext(ctx, sqlReleasesGetArchivePath, namespace, resource, version).Scan(&path); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -212,54 +220,41 @@ func (s *SQLStore) getArchivePath(ctx context.Context, namespace, resource, vers
 
 // Executes an UPDATE statement that makes a release public.
 //
-// In the same transaction, sets the resource's latest version to the version
-// of this release when it is higher than the current one. Public releases are
-// never deleted, so the latest version only ever increases. Returns the
-// updated release on success, sql.ErrNoRows if the release does not exist, or
-// the raw database error on failure without any translation or logging.
-func (s *SQLStore) makePublic(ctx context.Context, namespace, resource, version string) (*registry.Release, error) {
+// Also sets the resource's latest version to the version of this release when
+// it is higher than the current one. Run it in a transaction so both changes
+// are written together. Public releases are never removed, so the latest
+// version only ever increases. Returns sql.ErrNoRows if the release does not
+// exist, or the raw database error on failure without any translation or
+// logging.
+func makePublic(ctx context.Context, q queryer, namespace, resource, version string) error {
 	now := time.Now().Unix()
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	result, err := q.ExecContext(ctx, sqlReleasesMakePublic, now, namespace, resource, version)
 	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-
-	result, err := tx.ExecContext(ctx, sqlReleasesMakePublic, now, namespace, resource, version)
-	if err != nil {
-		return nil, err
+		return err
 	}
 
 	if rows, _ := result.RowsAffected(); rows == 0 {
-		return nil, sql.ErrNoRows
+		return sql.ErrNoRows
 	}
 
 	var latest sql.NullString
-	if err := tx.QueryRowContext(ctx, sqlResourcesGetLatestVersion, namespace, resource).Scan(&latest); err != nil {
-		return nil, err
+	if err := q.QueryRowContext(ctx, sqlResourcesGetLatestVersion, namespace, resource).Scan(&latest); err != nil {
+		return err
 	}
 	if !latest.Valid || isHigher(version, latest.String) {
-		if _, err := tx.ExecContext(ctx, sqlResourcesSetLatestVersion, version, namespace, resource); err != nil {
-			return nil, err
+		if _, err := q.ExecContext(ctx, sqlResourcesSetLatestVersion, version, namespace, resource); err != nil {
+			return err
 		}
 	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-
-	// Return updated release - need to query for created_at and archive
-	// details. We could use a RETURNING clause, but the cost would be to lose
-	// compatibility with some databases, like MySQL.
-	return s.getRelease(ctx, namespace, resource, version)
+	return nil
 }
 
 // Executes a DELETE statement for a release.
 //
 // Returns the raw database error on failure without any translation or logging.
-func (s *SQLStore) deleteRelease(ctx context.Context, namespace, resource, version string) error {
-	_, err := s.db.ExecContext(ctx, sqlReleasesDelete, namespace, resource, version)
+func removeRelease(ctx context.Context, q queryer, namespace, resource, version string) error {
+	_, err := q.ExecContext(ctx, sqlReleasesRemove, namespace, resource, version)
 	return err
 }
 
@@ -268,8 +263,8 @@ func (s *SQLStore) deleteRelease(ctx context.Context, namespace, resource, versi
 // Returns at most limit namespaces whose names come after after, ordered by
 // name. Returns the raw database error on failure without any translation or
 // logging.
-func (s *SQLStore) listNamespaces(ctx context.Context, after string, limit int) ([]registry.Namespace, error) {
-	rows, err := s.db.QueryContext(ctx, sqlNamespacesList, after, limit)
+func listNamespaces(ctx context.Context, q queryer, after string, limit int) ([]registry.Namespace, error) {
+	rows, err := q.QueryContext(ctx, sqlNamespacesList, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -291,8 +286,8 @@ func (s *SQLStore) listNamespaces(ctx context.Context, after string, limit int) 
 // Returns at most limit resources whose names come after after, ordered by
 // name. Returns the raw database error on failure without any translation or
 // logging.
-func (s *SQLStore) listResources(ctx context.Context, namespace, after string, limit int) ([]registry.Resource, error) {
-	rows, err := s.db.QueryContext(ctx, sqlResourcesList, namespace, after, limit)
+func listResources(ctx context.Context, q queryer, namespace, after string, limit int) ([]registry.Resource, error) {
+	rows, err := q.QueryContext(ctx, sqlResourcesList, namespace, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -314,8 +309,8 @@ func (s *SQLStore) listResources(ctx context.Context, namespace, after string, l
 // Returns at most limit releases that come after the key after, ordered by
 // creation time, then by version. Returns the raw database error on failure
 // without any translation or logging.
-func (s *SQLStore) listReleases(ctx context.Context, namespace, resource string, after releaseKey, limit int) ([]registry.Release, error) {
-	rows, err := s.db.QueryContext(ctx, sqlReleasesList, namespace, resource, after.CreatedAt, after.CreatedAt, after.Version, limit)
+func listReleases(ctx context.Context, q queryer, namespace, resource string, after releaseKey, limit int) ([]registry.Release, error) {
+	rows, err := q.QueryContext(ctx, sqlReleasesList, namespace, resource, after.CreatedAt, after.CreatedAt, after.Version, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -335,8 +330,8 @@ func (s *SQLStore) listReleases(ctx context.Context, namespace, resource string,
 // Queries the versions of the public releases of a resource from the database.
 //
 // Returns the raw database error on failure without any translation or logging.
-func (s *SQLStore) listPublicVersions(ctx context.Context, namespace, resource string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, sqlReleasesListPublic, namespace, resource)
+func listPublicVersions(ctx context.Context, q queryer, namespace, resource string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, sqlReleasesListPublic, namespace, resource)
 	if err != nil {
 		return nil, err
 	}
@@ -356,8 +351,8 @@ func (s *SQLStore) listPublicVersions(ctx context.Context, namespace, resource s
 // Returns all archive paths currently referenced by releases.
 //
 // The returned map is used for orphan archive garbage collection.
-func (s *SQLStore) listArchivePaths(ctx context.Context) (map[string]struct{}, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT path FROM releases WHERE path IS NOT NULL AND path != ''")
+func listArchivePaths(ctx context.Context, q queryer) (map[string]struct{}, error) {
+	rows, err := q.QueryContext(ctx, "SELECT path FROM releases WHERE path IS NOT NULL AND path != ''")
 	if err != nil {
 		return nil, err
 	}

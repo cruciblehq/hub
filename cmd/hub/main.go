@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -20,17 +21,20 @@ import (
 )
 
 const (
-	defaultDBPath      = "./hub.db"        // Default SQLite database path.
-	defaultArchiveRoot = "./archives"      // Default directory for archive storage.
-	defaultPort        = "8080"            // Default HTTP server port.
-	envDBPath          = "DB_PATH"         // Environment variable that overrides the SQLite database path.
-	envArchiveRoot     = "ARCHIVE_ROOT"    // Environment variable that overrides the archive storage directory.
-	envPort            = "PORT"            // Environment variable that overrides the HTTP server port.
-	readHeaderTimeout  = 15 * time.Second  // Longest time a client may take to send the request headers.
-	idleTimeout        = 120 * time.Second // Longest time an idle keep-alive connection stays open.
-	shutdownTimeout    = 10 * time.Second  // Longest time to wait for open requests when shutting down.
+	defaultDBPath         = "./hub.db"         // Default SQLite database path.
+	defaultArchiveRoot    = "./archives"       // Default directory for archive storage.
+	defaultPort           = "8080"             // Default HTTP server port.
+	defaultMaxArchiveSize = 2 << 30            // Default most bytes the body of a release creation may have (2 GiB).
+	envDBPath             = "DB_PATH"          // Environment variable that overrides the SQLite database path.
+	envArchiveRoot        = "ARCHIVE_ROOT"     // Environment variable that overrides the archive storage directory.
+	envPort               = "PORT"             // Environment variable that overrides the HTTP server port.
+	envMaxArchiveSize     = "MAX_ARCHIVE_SIZE" // Environment variable that overrides the archive size limit, in bytes.
+	readHeaderTimeout     = 15 * time.Second   // Longest time a client may take to send the request headers.
+	idleTimeout           = 120 * time.Second  // Longest time an idle keep-alive connection stays open.
+	shutdownTimeout       = 10 * time.Second   // Longest time to wait for open requests when shutting down.
 )
 
+// Returns the SQLite database path, from the environment or the default.
 func dbPath() string {
 	if p := os.Getenv(envDBPath); p != "" {
 		return p
@@ -38,6 +42,7 @@ func dbPath() string {
 	return defaultDBPath
 }
 
+// Returns the archive storage directory, from the environment or the default.
 func archiveRoot() string {
 	if p := os.Getenv(envArchiveRoot); p != "" {
 		return p
@@ -45,6 +50,7 @@ func archiveRoot() string {
 	return defaultArchiveRoot
 }
 
+// Returns the HTTP server port, from the environment or the default.
 func port() string {
 	if p := os.Getenv(envPort); p != "" {
 		return p
@@ -52,12 +58,33 @@ func port() string {
 	return defaultPort
 }
 
-func logger() *slog.Logger {
-	return slog.New(crex.NewHandler().SetFormatter(&crex.JSONFormatter{Verbose: true}))
+// Returns the archive size limit in bytes, from the environment or the
+// default.
+//
+// Exits the process if the environment holds something other than a positive
+// whole number.
+func maxArchiveSize(logger *slog.Logger) int64 {
+	value := os.Getenv(envMaxArchiveSize)
+	if value == "" {
+		return defaultMaxArchiveSize
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || n <= 0 {
+		logger.Error("archive size limit is not a positive whole number of bytes", "variable", envMaxArchiveSize, "value", value)
+		os.Exit(1)
+	}
+	return n
 }
 
+// Returns the logger of the hub, which writes JSON records.
+func logger() *slog.Logger {
+	return slog.New(crex.NewHandler(slog.LevelInfo).SetFormatter(&crex.JSONFormatter{Verbose: true}))
+}
+
+// Starts the hub and serves the registry API until an interrupt signal.
 func main() {
 	logger := logger()
+	limit := maxArchiveSize(logger)
 
 	db := openDB(logger)
 	defer db.Close()
@@ -67,8 +94,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	srv := newServer(server.NewHandler(reg))
-	logger.Info("starting hub server", "addr", srv.Addr, "db", dbPath(), "archives", archiveRoot())
+	handler, err := server.NewHandler(reg, logger, limit)
+	if err != nil {
+		logger.Error("failed to create handler", "error", err)
+		os.Exit(1)
+	}
+	srv := newServer(handler)
+	logger.Info("starting hub server", "addr", srv.Addr, "db", dbPath(), "archives", archiveRoot(), "max_archive_size", limit)
 	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
 		logger.Error("server failed", "error", err)
 		os.Exit(1)

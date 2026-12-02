@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 )
 
@@ -33,35 +34,43 @@ func (s *SQLStore) archiveFinalPath(namespace, resource, version, digest string)
 	return filepath.Join(archiveDir, fmt.Sprintf("%s%s", digest, archiveExtension))
 }
 
-// Stores an archive file to disk and calculates its digest.
+// Writes an archive to a temporary file in the archive root and calculates
+// its SHA-256 digest.
 //
-// Writes the archive data to a temporary file while calculating the SHA-256
-// digest, then moves it to the final location named by the digest. Returns
-// the digest, final file path, and size in bytes.
-func (s *SQLStore) storeArchiveFile(namespace, resource, version string, archiveReader io.Reader) (digest, path string, size int64, err error) {
-	archiveDir := s.archiveDirectoryPath(namespace, resource, version)
-	if err := os.MkdirAll(archiveDir, file.DefaultDirMode); err != nil {
-		return "", "", 0, err
-	}
-
-	tmp, err := file.CreateAtomic(archiveDir, file.DefaultFileMode)
+// Returns the temporary file, the digest, and the size in bytes. The caller
+// must commit the file with [SQLStore.moveArchiveFile] or abort it. Fails with
+// an error wrapping [ErrReceiveArchive] and the cause when the copy fails, so
+// the caller can tell a failed read of archiveReader apart.
+func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *file.AtomicFile, digest string, size int64, err error) {
+	tmp, err = file.CreateAtomic(s.archiveRoot, file.DefaultFileMode)
 	if err != nil {
-		return "", "", 0, err
+		return nil, "", 0, crex.Wrap(ErrReceiveArchive, err)
 	}
-	defer tmp.Abort()
 
 	hasher := sha256.New()
 	size, err = io.Copy(io.MultiWriter(tmp, hasher), archiveReader)
 	if err != nil {
-		return "", "", 0, err
+		tmp.Abort()
+		return nil, "", 0, crex.Wrap(ErrReceiveArchive, err)
 	}
 	digest = fmt.Sprintf("sha256:%s", hex.EncodeToString(hasher.Sum(nil)))
+	return tmp, digest, size, nil
+}
 
-	path = s.archiveFinalPath(namespace, resource, version, digest)
-	if err := tmp.Commit(path); err != nil {
-		return "", "", 0, err
+// Moves a temporary archive file to path, creating its directory.
+//
+// On failure, the temporary file is removed and directories left empty are
+// pruned.
+func (s *SQLStore) moveArchiveFile(tmp *file.AtomicFile, path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), file.DefaultDirMode); err != nil {
+		tmp.Abort()
+		return err
 	}
-	return digest, path, size, nil
+	if err := tmp.Commit(path); err != nil {
+		file.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
+		return err
+	}
+	return nil
 }
 
 // Removes an archive file and then prunes now-empty parent directories.
@@ -88,7 +97,7 @@ func (s *SQLStore) cleanupOrphanArchiveFiles(ctx context.Context) error {
 		return err
 	}
 
-	used, err := s.listArchivePaths(ctx)
+	used, err := listArchivePaths(ctx, s.db)
 	if err != nil {
 		return err
 	}

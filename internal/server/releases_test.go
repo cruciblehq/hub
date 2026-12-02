@@ -1,196 +1,337 @@
 package server
 
-// import (
-// 	"bytes"
-// 	"context"
-// 	"io"
-// 	"net/http"
-// 	"net/http/httptest"
-// 	"strings"
-// 	"testing"
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
 
-// 	"github.com/cruciblehq/spec/registry"
-// 	"github.com/cruciblehq/utils-go/httpx"
-// )
+	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/utils-go/archive"
+	"github.com/cruciblehq/utils-go/httpx"
+)
 
-// func TestListReleases(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		listReleasesFn: func(ctx context.Context, namespace string, resource string, page registry.Page) (*registry.ReleaseList, error) {
-// 			return &registry.ReleaseList{
-// 				Releases: []registry.Release{
-// 					{Version: "1.0.0"},
-// 				},
-// 			}, nil
-// 		},
-// 	}
+func buildPackage(t *testing.T, version string) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	err := manifest.Encode(&data, &manifest.Manifest{
+		Resource: manifest.Resource{Type: manifest.TypeMachine, Name: "crucible/machine-default", Version: version},
+		Config:   &manifest.Machine{},
+	})
+	if err != nil {
+		t.Fatalf("encode manifest: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, manifest.ManifestFile), data.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var pkg bytes.Buffer
+	if err := archive.Write(&pkg, dir, "", archive.Zstd); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+	return pkg.Bytes()
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func newResourceServer(t *testing.T, maxArchiveSize int64) (*httptest.Server, *registry.Client) {
+	t.Helper()
+	srv, client := newTestServer(t, newTestStore(t), nil, maxArchiveSize)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
+		t.Fatalf("create namespace: %v", err)
+	}
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatalf("create resource: %v", err)
+	}
+	return srv, client
+}
 
-// 	handler.ServeHTTP(w, req)
+func createRelease(t *testing.T, client *registry.Client, version string) *registry.Release {
+	t.Helper()
+	rel, err := client.CreateRelease(context.Background(), "crucible", "machine-default", version, registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, version)))
+	if err != nil {
+		t.Fatalf("create release %s: %v", version, err)
+	}
+	return rel
+}
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+func putRelease(t *testing.T, srv *httptest.Server, version string, pkg []byte) *http.Response {
+	t.Helper()
+	var body bytes.Buffer
+	mw := httpx.NewMultipartWriter(&body, registry.MediaTypeReleaseInfo, registry.BodyFormat)
+	if err := mw.Write(registry.ReleaseInfo{}, registry.MediaTypeArchive, bytes.NewReader(pkg)); err != nil {
+		t.Fatalf("write multipart body: %v", err)
+	}
+	url := fmt.Sprintf("%s%s", srv.URL, registry.ReleasePath("crucible", "machine-default", version))
+	req, err := http.NewRequest(http.MethodPut, url, &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(httpx.HeaderContentType, mw.ContentType())
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("put release: %v", err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
+}
 
-// 	if !strings.Contains(w.Body.String(), "1.0.0") {
-// 		t.Errorf("expected response to contain version")
-// 	}
-// }
+func TestCreateRelease(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	pkg := buildPackage(t, "1.0.0")
 
-// func TestReadRelease(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		readReleaseFn: func(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error) {
-// 			return &registry.Release{
-// 				Namespace: namespace,
-// 				Resource:  resource,
-// 				Version:   version,
-// 				CreatedAt: 1234567890,
-// 			}, nil
-// 		},
-// 	}
+	rel, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(pkg))
+	if err != nil {
+		t.Fatalf("CreateRelease() = %v", err)
+	}
+	if rel.Version != "1.0.0" {
+		t.Errorf("Version = %q, want %q", rel.Version, "1.0.0")
+	}
+	if rel.Public {
+		t.Error("Public = true, want false")
+	}
+	if rel.Size != int64(len(pkg)) {
+		t.Errorf("Size = %d, want %d", rel.Size, len(pkg))
+	}
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases/1.0.0", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestCreateRelease_CanonicalVersion(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	ctx := context.Background()
 
-// 	handler.ServeHTTP(w, req)
+	rel, err := client.CreateRelease(ctx, "crucible", "machine-default", "v1.2.3+a", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "1.2.3")))
+	if err != nil {
+		t.Fatalf("CreateRelease() = %v", err)
+	}
+	if rel.Version != "1.2.3" {
+		t.Errorf("Version = %q, want %q", rel.Version, "1.2.3")
+	}
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+	read, err := client.ReadRelease(ctx, "crucible", "machine-default", "v1.2.3+a")
+	if err != nil {
+		t.Fatalf("ReadRelease() = %v", err)
+	}
+	if read.Version != "1.2.3" {
+		t.Errorf("Version = %q, want %q", read.Version, "1.2.3")
+	}
+}
 
-// 	if !strings.Contains(w.Body.String(), "1.0.0") {
-// 		t.Errorf("expected response to contain version")
-// 	}
-// }
+func TestCreateRelease_Exists(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	createRelease(t, client, "1.0.0")
 
-// func TestMakeReleasePublic(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		makeReleasePublicFn: func(ctx context.Context, namespace string, resource string, version string) (*registry.Release, error) {
-// 			return &registry.Release{
-// 				Namespace: namespace,
-// 				Resource:  resource,
-// 				Version:   version,
-// 				Public:    true,
-// 				UpdatedAt: 1234567890,
-// 			}, nil
-// 		},
-// 	}
+	_, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "1.0.0")))
+	assertCode(t, err, registry.ErrorCodeReleaseExists)
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget/releases/1.0.0", body)
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.archive.v0")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestCreateRelease_BadPackage(t *testing.T) {
+	srv, _ := newResourceServer(t, testMaxArchiveSize)
 
-// 	handler.ServeHTTP(w, req)
+	resp := putRelease(t, srv, "1.0.0", []byte("not an archive"))
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
-// }
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusBadRequest)
+	}
+	if regErr := decodeError(t, resp); regErr.Code != registry.ErrorCodeBadRequest {
+		t.Errorf("Code = %q, want %q", regErr.Code, registry.ErrorCodeBadRequest)
+	}
+}
 
-// func TestDeleteRelease(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		deleteReleaseFn: func(ctx context.Context, namespace string, resource string, version string) error {
-// 			return nil
-// 		},
-// 	}
+func TestCreateRelease_PackageVersionMismatch(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("DELETE", "/namespaces/test/resources/widget/releases/1.0.0", nil)
-// 	w := httptest.NewRecorder()
+	_, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "2.0.0")))
+	assertCode(t, err, registry.ErrorCodeBadRequest)
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestCreateRelease_BodyTooLarge(t *testing.T) {
+	srv, _ := newResourceServer(t, 64)
 
-// 	if w.Code != http.StatusNoContent {
-// 		t.Errorf("expected status 204, got %d", w.Code)
-// 	}
-// }
+	resp := putRelease(t, srv, "1.0.0", buildPackage(t, "1.0.0"))
 
-// func TestCreateRelease(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		createReleaseFn: func(ctx context.Context, namespace string, resource string, version string, info registry.ReleaseInfo, archive io.Reader) (*registry.Release, error) {
-// 			return &registry.Release{Namespace: namespace, Resource: resource, Version: version}, nil
-// 		},
-// 	}
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusRequestEntityTooLarge)
+	}
+	regErr := decodeError(t, resp)
+	if regErr.Code != registry.ErrorCodeArchiveTooLarge {
+		t.Errorf("Code = %q, want %q", regErr.Code, registry.ErrorCodeArchiveTooLarge)
+	}
+	if !strings.Contains(regErr.Message, "64 bytes") {
+		t.Errorf("Message = %q, want the limit of 64 bytes", regErr.Message)
+	}
+}
 
-// 	handler := NewHandler(mock)
-// 	var body bytes.Buffer
-// 	mw := httpx.NewMultipartWriter(&body, registry.MediaTypeReleaseInfo, registry.BodyFormat)
-// 	if err := mw.Write(registry.ReleaseInfo{}, registry.MediaTypeArchive, strings.NewReader("archive data")); err != nil {
-// 		t.Fatal(err)
-// 	}
-// 	req := httptest.NewRequest("PUT", "/namespaces/test/resources/widget/releases/1.0.0", &body)
-// 	req.Header.Set("Content-Type", mw.ContentType())
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestCreateRelease_ArchivePartTooLarge(t *testing.T) {
+	// The message part fits in the limit, so the store hits it while copying the archive.
+	srv, _ := newResourceServer(t, 10_000)
+	pkg := make([]byte, 20_000)
+	if _, err := rand.Read(pkg); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler.ServeHTTP(w, req)
+	resp := putRelease(t, srv, "1.0.0", pkg)
 
-// 	if w.Code != http.StatusCreated {
-// 		t.Errorf("expected status 201, got %d", w.Code)
-// 	}
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusRequestEntityTooLarge)
+	}
+	if regErr := decodeError(t, resp); regErr.Code != registry.ErrorCodeArchiveTooLarge {
+		t.Errorf("Code = %q, want %q", regErr.Code, registry.ErrorCodeArchiveTooLarge)
+	}
+}
 
-// 	location := w.Header().Get("Location")
-// 	if !strings.Contains(location, "/releases/1.0.0") {
-// 		t.Errorf("expected Location header with release path, got %s", location)
-// 	}
-// }
+func TestReadRelease(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	created := createRelease(t, client, "1.0.0")
 
-// func TestDownloadArchive(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		downloadArchiveFn: func(ctx context.Context, namespace string, resource string, version string) (io.ReadCloser, error) {
-// 			return io.NopCloser(strings.NewReader("archive data")), nil
-// 		},
-// 	}
+	rel, err := client.ReadRelease(context.Background(), "crucible", "machine-default", "1.0.0")
+	if err != nil {
+		t.Fatalf("ReadRelease() = %v", err)
+	}
+	if rel.Digest != created.Digest {
+		t.Errorf("Digest = %q, want %q", rel.Digest, created.Digest)
+	}
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases/1.0.0/archive", nil)
-// 	w := httptest.NewRecorder()
+func TestReadRelease_NotFound(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
 
-// 	handler.ServeHTTP(w, req)
+	_, err := client.ReadRelease(context.Background(), "crucible", "machine-default", "1.0.0")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+func TestListReleases(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	ctx := context.Background()
+	createRelease(t, client, "0.1.0")
+	createRelease(t, client, "0.2.0")
+	createRelease(t, client, "0.3.0")
 
-// 	contentType := w.Header().Get("Content-Type")
-// 	if contentType != string(registry.MediaTypeArchive) {
-// 		t.Errorf("expected Content-Type %s, got %s", registry.MediaTypeArchive, contentType)
-// 	}
+	first, err := client.ListReleases(ctx, "crucible", "machine-default", registry.Page{Limit: 2})
+	if err != nil {
+		t.Fatalf("ListReleases() = %v", err)
+	}
+	if len(first.Releases) != 2 {
+		t.Fatalf("len(first.Releases) = %d, want 2", len(first.Releases))
+	}
+	if first.NextCursor == "" {
+		t.Fatal("NextCursor = \"\", want a cursor")
+	}
 
-// 	contentDisposition := w.Header().Get("Content-Disposition")
-// 	if !strings.Contains(contentDisposition, "widget-1.0.0.tar.zst") {
-// 		t.Errorf("expected Content-Disposition with filename, got %s", contentDisposition)
-// 	}
+	second, err := client.ListReleases(ctx, "crucible", "machine-default", registry.Page{Cursor: first.NextCursor, Limit: 2})
+	if err != nil {
+		t.Fatalf("ListReleases() = %v", err)
+	}
+	if len(second.Releases) != 1 {
+		t.Fatalf("len(second.Releases) = %d, want 1", len(second.Releases))
+	}
+	if second.NextCursor != "" {
+		t.Errorf("NextCursor = %q, want empty", second.NextCursor)
+	}
+}
 
-// 	if w.Body.String() != "archive data" {
-// 		t.Errorf("expected archive data in response body")
-// 	}
-// }
+func TestListReleases_ResourceNotFound(t *testing.T) {
+	client := newNamespaceClient(t)
 
-// func TestDownloadArchiveNotFound(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		downloadArchiveFn: func(ctx context.Context, namespace string, resource string, version string) (io.ReadCloser, error) {
-// 			return nil, &registry.Error{
-// 				Code:    registry.ErrorCodeNotFound,
-// 				Message: "archive not found",
-// 			}
-// 		},
-// 	}
+	_, err := client.ListReleases(context.Background(), "crucible", "machine-default", registry.Page{})
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test/resources/widget/releases/1.0.0/archive", nil)
-// 	w := httptest.NewRecorder()
+func TestMakeReleasePublic(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	createRelease(t, client, "1.0.0")
 
-// 	handler.ServeHTTP(w, req)
+	rel, err := client.MakeReleasePublic(context.Background(), "crucible", "machine-default", "1.0.0")
+	if err != nil {
+		t.Fatalf("MakeReleasePublic() = %v", err)
+	}
+	if !rel.Public {
+		t.Error("Public = false, want true")
+	}
+}
 
-// 	if w.Code != http.StatusNotFound {
-// 		t.Errorf("expected status 404, got %d", w.Code)
-// 	}
-// }
+func TestMakeReleasePublic_AlreadyPublic(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	ctx := context.Background()
+	createRelease(t, client, "1.0.0")
+	if _, err := client.MakeReleasePublic(ctx, "crucible", "machine-default", "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := client.MakeReleasePublic(ctx, "crucible", "machine-default", "1.0.0")
+	assertCode(t, err, registry.ErrorCodeReleasePublic)
+}
+
+func TestRemoveRelease(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	ctx := context.Background()
+	createRelease(t, client, "1.0.0")
+
+	if err := client.RemoveRelease(ctx, "crucible", "machine-default", "1.0.0"); err != nil {
+		t.Fatalf("RemoveRelease() = %v", err)
+	}
+	_, err := client.ReadRelease(ctx, "crucible", "machine-default", "1.0.0")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
+
+func TestRemoveRelease_Public(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+	ctx := context.Background()
+	createRelease(t, client, "1.0.0")
+	if _, err := client.MakeReleasePublic(ctx, "crucible", "machine-default", "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	err := client.RemoveRelease(ctx, "crucible", "machine-default", "1.0.0")
+	assertCode(t, err, registry.ErrorCodeReleasePublic)
+}
+
+func TestDownloadArchive(t *testing.T) {
+	srv, client := newResourceServer(t, testMaxArchiveSize)
+	pkg := buildPackage(t, "1.0.0")
+	if _, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(pkg)); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := srv.Client().Get(fmt.Sprintf("%s%s", srv.URL, registry.ArchivePath("crucible", "machine-default", "v1.0.0")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Equal(data, pkg) {
+		t.Errorf("body has %d bytes, want the %d bytes of the package", len(data), len(pkg))
+	}
+	if got := resp.Header.Get(httpx.HeaderContentLength); got != strconv.Itoa(len(pkg)) {
+		t.Errorf("Content-Length = %q, want %q", got, strconv.Itoa(len(pkg)))
+	}
+	if got := resp.Header.Get(httpx.HeaderContentType); got != registry.MediaTypeArchive.String() {
+		t.Errorf("Content-Type = %q, want %q", got, registry.MediaTypeArchive.String())
+	}
+	_, params, err := mime.ParseMediaType(resp.Header.Get(httpx.HeaderContentDisposition))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["filename"] != "machine-default-1.0.0.tar.zst" {
+		t.Errorf("filename = %q, want %q", params["filename"], "machine-default-1.0.0.tar.zst")
+	}
+}
+
+func TestDownloadArchive_NotFound(t *testing.T) {
+	_, client := newResourceServer(t, testMaxArchiveSize)
+
+	_, err := client.DownloadArchive(context.Background(), "crucible", "machine-default", "1.0.0")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}

@@ -1,185 +1,174 @@
 package server
 
-// import (
-// 	"bytes"
-// 	"context"
-// 	"net/http"
-// 	"net/http/httptest"
-// 	"strings"
-// 	"testing"
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"testing"
 
-// 	"github.com/cruciblehq/spec/registry"
-// )
+	"github.com/cruciblehq/spec/registry"
+)
 
-// func TestListNamespaces(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		listNamespacesFn: func(ctx context.Context, page registry.Page) (*registry.NamespaceList, error) {
-// 			return &registry.NamespaceList{
-// 				Namespaces: []registry.Namespace{
-// 					{Name: "test", Description: "Test namespace"},
-// 				},
-// 			}, nil
-// 		},
-// 	}
+func TestCreateNamespace(t *testing.T) {
+	_, client := newStoreServer(t)
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+	ns, err := client.CreateNamespace(context.Background(), "crucible", registry.NamespaceInfo{Description: "core"})
+	if err != nil {
+		t.Fatalf("CreateNamespace() = %v", err)
+	}
+	if ns.Name != "crucible" {
+		t.Errorf("Name = %q, want %q", ns.Name, "crucible")
+	}
+	if ns.Description != "core" {
+		t.Errorf("Description = %q, want %q", ns.Description, "core")
+	}
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestCreateNamespace_Exists(t *testing.T) {
+	_, client := newStoreServer(t)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+	_, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{})
+	assertCode(t, err, registry.ErrorCodeNamespaceExists)
+}
 
-// 	if !strings.Contains(w.Body.String(), "test") {
-// 		t.Errorf("expected response to contain namespace name")
-// 	}
-// }
+func TestCreateNamespace_InvalidName(t *testing.T) {
+	_, client := newStoreServer(t)
 
-// func TestCreateNamespace(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		createNamespaceFn: func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
-// 			return &registry.Namespace{
-// 				Name:        namespace,
-// 				Description: info.Description,
-// 				CreatedAt:   1234567890,
-// 			}, nil
-// 		},
-// 	}
+	_, err := client.CreateNamespace(context.Background(), "Not_Valid", registry.NamespaceInfo{})
+	assertCode(t, err, registry.ErrorCodeBadRequest)
+}
 
-// 	handler := NewHandler(mock)
-// 	body := `{"description":"Test namespace"}`
-// 	req := httptest.NewRequest("PUT", "/namespaces/test", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-info.v0+json")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestReadNamespace(t *testing.T) {
+	_, client := newStoreServer(t)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{Description: "core"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler.ServeHTTP(w, req)
+	ns, err := client.ReadNamespace(ctx, "crucible")
+	if err != nil {
+		t.Fatalf("ReadNamespace() = %v", err)
+	}
+	if ns.Description != "core" {
+		t.Errorf("Description = %q, want %q", ns.Description, "core")
+	}
+}
 
-// 	if w.Code != http.StatusCreated {
-// 		t.Errorf("expected status 201, got %d", w.Code)
-// 	}
+func TestReadNamespace_NotFound(t *testing.T) {
+	_, client := newStoreServer(t)
 
-// 	location := w.Header().Get("Location")
-// 	if !strings.Contains(location, "/namespaces/test") {
-// 		t.Errorf("expected Location header with namespace path, got %s", location)
-// 	}
-// }
+	_, err := client.ReadNamespace(context.Background(), "crucible")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// func TestCreateNamespaceConflict(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		createNamespaceFn: func(ctx context.Context, namespace string, info registry.NamespaceInfo) (*registry.Namespace, error) {
-// 			return nil, &registry.Error{
-// 				Code:    registry.ErrorCodeNamespaceExists,
-// 				Message: "namespace already exists",
-// 			}
-// 		},
-// 	}
+func TestUpdateNamespace(t *testing.T) {
+	_, client := newStoreServer(t)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{Description: "old"}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler := NewHandler(mock)
-// 	body := `{"description":"Test"}`
-// 	req := httptest.NewRequest("PUT", "/namespaces/test", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-info.v0+json")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+	ns, err := client.UpdateNamespace(ctx, "crucible", registry.NamespaceUpdate{Description: "new"})
+	if err != nil {
+		t.Fatalf("UpdateNamespace() = %v", err)
+	}
+	if ns.Description != "new" {
+		t.Errorf("Description = %q, want %q", ns.Description, "new")
+	}
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestUpdateNamespace_NotFound(t *testing.T) {
+	_, client := newStoreServer(t)
 
-// 	if w.Code != http.StatusConflict {
-// 		t.Errorf("expected status 409, got %d", w.Code)
-// 	}
-// }
+	_, err := client.UpdateNamespace(context.Background(), "crucible", registry.NamespaceUpdate{})
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// func TestReadNamespace(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		readNamespaceFn: func(ctx context.Context, namespace string) (*registry.Namespace, error) {
-// 			return &registry.Namespace{
-// 				Name:        namespace,
-// 				Description: "Test namespace",
-// 				CreatedAt:   1234567890,
-// 			}, nil
-// 		},
-// 	}
+func TestRemoveNamespace(t *testing.T) {
+	_, client := newStoreServer(t)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/test", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+	if err := client.RemoveNamespace(ctx, "crucible"); err != nil {
+		t.Fatalf("RemoveNamespace() = %v", err)
+	}
+	_, err := client.ReadNamespace(ctx, "crucible")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	handler.ServeHTTP(w, req)
+func TestRemoveNamespace_NotFound(t *testing.T) {
+	_, client := newStoreServer(t)
 
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
+	err := client.RemoveNamespace(context.Background(), "crucible")
+	assertCode(t, err, registry.ErrorCodeNotFound)
+}
 
-// 	if !strings.Contains(w.Body.String(), "test") {
-// 		t.Errorf("expected response to contain namespace name")
-// 	}
-// }
+func TestRemoveNamespace_NotEmpty(t *testing.T) {
+	_, client := newStoreServer(t)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"}); err != nil {
+		t.Fatal(err)
+	}
 
-// func TestReadNamespaceNotFound(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		readNamespaceFn: func(ctx context.Context, namespace string) (*registry.Namespace, error) {
-// 			return nil, &registry.Error{
-// 				Code:    registry.ErrorCodeNotFound,
-// 				Message: "namespace not found",
-// 			}
-// 		},
-// 	}
+	err := client.RemoveNamespace(ctx, "crucible")
+	assertCode(t, err, registry.ErrorCodeNamespaceNotEmpty)
+}
 
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("GET", "/namespaces/nonexistent", nil)
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+func TestListNamespaces(t *testing.T) {
+	_, client := newStoreServer(t)
+	ctx := context.Background()
+	if _, err := client.CreateNamespace(ctx, "alpha", registry.NamespaceInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.CreateNamespace(ctx, "beta", registry.NamespaceInfo{}); err != nil {
+		t.Fatal(err)
+	}
 
-// 	handler.ServeHTTP(w, req)
+	first, err := client.ListNamespaces(ctx, registry.Page{Limit: 1})
+	if err != nil {
+		t.Fatalf("ListNamespaces() = %v", err)
+	}
+	if len(first.Namespaces) != 1 || first.Namespaces[0].Name != "alpha" {
+		t.Fatalf("first page = %+v, want alpha", first.Namespaces)
+	}
+	if first.NextCursor == "" {
+		t.Fatal("NextCursor = \"\", want a cursor")
+	}
 
-// 	if w.Code != http.StatusNotFound {
-// 		t.Errorf("expected status 404, got %d", w.Code)
-// 	}
-// }
+	second, err := client.ListNamespaces(ctx, registry.Page{Cursor: first.NextCursor, Limit: 1})
+	if err != nil {
+		t.Fatalf("ListNamespaces() = %v", err)
+	}
+	if len(second.Namespaces) != 1 || second.Namespaces[0].Name != "beta" {
+		t.Fatalf("second page = %+v, want beta", second.Namespaces)
+	}
+	if second.NextCursor != "" {
+		t.Errorf("NextCursor = %q, want empty", second.NextCursor)
+	}
+}
 
-// func TestUpdateNamespace(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		updateNamespaceFn: func(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
-// 			return &registry.Namespace{
-// 				Name:        namespace,
-// 				Description: update.Description,
-// 				CreatedAt:   1234567890,
-// 			}, nil
-// 		},
-// 	}
+func TestListNamespaces_BadLimit(t *testing.T) {
+	srv, _ := newStoreServer(t)
 
-// 	handler := NewHandler(mock)
-// 	body := `{"description":"Updated description"}`
-// 	req := httptest.NewRequest("PATCH", "/namespaces/test", bytes.NewBufferString(body))
-// 	req.Header.Set("Content-Type", "application/vnd.crucible.namespace-update.v0+json")
-// 	req.Header.Set("Accept", "application/json")
-// 	w := httptest.NewRecorder()
+	resp, err := srv.Client().Get(fmt.Sprintf("%s%s?%s=ten", srv.URL, registry.PatternNamespaceList, registry.ParamLimit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
 
-// 	handler.ServeHTTP(w, req)
-
-// 	if w.Code != http.StatusOK {
-// 		t.Errorf("expected status 200, got %d", w.Code)
-// 	}
-// }
-
-// func TestDeleteNamespace(t *testing.T) {
-// 	mock := &mockRegistry{
-// 		deleteNamespaceFn: func(ctx context.Context, namespace string) error {
-// 			return nil
-// 		},
-// 	}
-
-// 	handler := NewHandler(mock)
-// 	req := httptest.NewRequest("DELETE", "/namespaces/test", nil)
-// 	w := httptest.NewRecorder()
-
-// 	handler.ServeHTTP(w, req)
-
-// 	if w.Code != http.StatusNoContent {
-// 		t.Errorf("expected status 204, got %d", w.Code)
-// 	}
-// }
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusBadRequest)
+	}
+	if regErr := decodeError(t, resp); regErr.Code != registry.ErrorCodeBadRequest {
+		t.Errorf("Code = %q, want %q", regErr.Code, registry.ErrorCodeBadRequest)
+	}
+}

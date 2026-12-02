@@ -1,7 +1,7 @@
-github.com/cruciblehq/spec v0.0.0-20261129190013-689595961a95 h1:InQOHmHtc23MlO1i5GC5APXf4hEHiZliSirjESv6lUQ=
-github.com/cruciblehq/spec v0.0.0-20261129190013-689595961a95/go.mod h1:rxVduejZyXf76CuaoiECfwRqDX4a8T/N1iQAIAUz5h4=
-github.com/cruciblehq/utils-go v0.0.0-20261129185614-03c68e7c11cf h1:fLMNJaTyUXOmCjwhTUdpLE04Xnjf+pxcIEF9biMbcfU=
-github.com/cruciblehq/utils-go v0.0.0-20261129185614-03c68e7c11cf/go.mod h1:o1/d5/TOuxjMuimpjfBefvWvKwNRq5PbVS6tqRjYzoo=
+github.com/cruciblehq/spec v0.0.0-20261202215646-bad303e59c2f h1:gXIL2/8bpYJzX5XKJZxq2AXzyEgvgOVaubxknA8aT8g=
+github.com/cruciblehq/spec v0.0.0-20261202215646-bad303e59c2f/go.mod h1:T+pjyUBTt2VnJYWs3R7JpEAs7ARRgGqc92l7S6P2/DM=
+github.com/cruciblehq/utils-go v0.0.0-20261202215319-d5c9d56f7846 h1:yEVJjFYl3CZ+5ZJZRATGBYfun2tJKvuycjHgXthvhBU=
+github.com/cruciblehq/utils-go v0.0.0-20261202215319-d5c9d56f7846/go.mod h1:o1/d5/TOuxjMuimpjfBefvWvKwNRq5PbVS6tqRjYzoo=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
@@ -20,6 +20,8 @@ github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWE
 github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
 github.com/ncruces/go-strftime v0.1.9 h1:bY0MQC28UADQmHmaF5dgpLmImcShSi2kHU9XLdhx/f4=
 github.com/ncruces/go-strftime v0.1.9/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
+github.com/opencontainers/runtime-spec v1.2.0 h1:z97+pHb3uELt/yiAWD691HNHQIF07bE7dzrbT927iTk=
+github.com/opencontainers/runtime-spec v1.2.0/go.mod h1:jwyrGlmzljRJv/Fgzds9SsS/C5hL+LL3ko9hs6T5lQ0=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=

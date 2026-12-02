@@ -1,10 +1,6 @@
 package store
 
-import (
-	"log/slog"
-
-	"github.com/cruciblehq/spec/registry"
-)
+import "github.com/cruciblehq/spec/registry"
 
 // Logs an error with structured context and returns a registry error.
 //
@@ -20,12 +16,4 @@ func (s *SQLStore) logAndReturnError(code registry.ErrorCode, message string, er
 		Code:    code,
 		Message: message,
 	}
-}
-
-// Returns the default logger when none is provided.
-func defaultLogger(logger *slog.Logger) *slog.Logger {
-	if logger == nil {
-		return slog.Default()
-	}
-	return logger
 }
