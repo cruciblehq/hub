@@ -44,28 +44,28 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         *)
-            echo "Unknown option: $1"
-            echo "Use --help for usage information"
+            echo "Unknown option: $1" >&2
+            echo "Use --help for usage information" >&2
             exit 1
             ;;
     esac
 done
 
 echo "Fetching resources from $HUB_URL..."
-if [ -n "$NAMESPACE" ]; then
+if [[ -n "$NAMESPACE" ]]; then
     echo "  Namespace: $NAMESPACE"
 fi
-if [ -n "$TYPE" ]; then
+if [[ -n "$TYPE" ]]; then
     echo "  Type: $TYPE"
 fi
 echo ""
 
 # If namespace is specified, query that namespace
-if [ -n "$NAMESPACE" ]; then
+if [[ -n "$NAMESPACE" ]]; then
     RESOURCES=$(list_all "$HUB_URL/namespaces/$NAMESPACE/resources" resources)
     
     # Filter by type if specified
-    if [ -n "$TYPE" ]; then
+    if [[ -n "$TYPE" ]]; then
         RESOURCES=$(jq -c --arg type "$TYPE" 'map(select(.type == $type))' <<<"$RESOURCES")
     fi
     
@@ -89,7 +89,7 @@ else
     done
     
     # Filter by type if specified
-    if [ -n "$TYPE" ]; then
+    if [[ -n "$TYPE" ]]; then
         ALL_RESOURCES=$(echo "$ALL_RESOURCES" | jq --arg type "$TYPE" 'map(select(.type == $type))')
     fi
     

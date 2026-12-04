@@ -14,9 +14,9 @@ set -e
 #   ./scripts/delete-namespace.sh myorg
 #   ./scripts/delete-namespace.sh myorg http://hub.cruciblehq.xyz:8080
 
-if [ $# -lt 1 ]; then
-    echo "Error: namespace name required"
-    echo "Usage: $0 <namespace> [hub-url]"
+if [[ $# -lt 1 ]]; then
+    echo "Error: namespace name required" >&2
+    echo "Usage: $0 <namespace> [hub-url]" >&2
     exit 1
 fi
 
@@ -36,19 +36,19 @@ HTTP_CODE=$(echo "$RESPONSE" | tail -1)
 BODY=$(echo "$RESPONSE" | sed '$d')
 
 # Check status code
-if [ "$HTTP_CODE" = "000" ]; then
-    echo "Error: Could not connect to Hub at $HUB_URL"
-    echo "  Make sure the Hub server is running"
+if [[ "$HTTP_CODE" == "000" ]]; then
+    echo "Error: Could not connect to Hub at $HUB_URL" >&2
+    echo "  Make sure the Hub server is running" >&2
     exit 1
-elif [ "$HTTP_CODE" = "204" ]; then
+elif [[ "$HTTP_CODE" == "204" ]]; then
     echo "Namespace '$NAMESPACE' deleted successfully"
-elif [ "$HTTP_CODE" = "404" ]; then
-    echo "Error: Namespace '$NAMESPACE' not found"
+elif [[ "$HTTP_CODE" == "404" ]]; then
+    echo "Error: Namespace '$NAMESPACE' not found" >&2
     exit 1
 else
-    echo "Error: HTTP $HTTP_CODE"
-    if [ -n "$BODY" ]; then
-        echo "$BODY" | jq .
+    echo "Error: HTTP $HTTP_CODE" >&2
+    if [[ -n "$BODY" ]]; then
+        echo "$BODY" | jq . >&2
     fi
     exit 1
 fi

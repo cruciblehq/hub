@@ -32,7 +32,7 @@ for namespace in $namespaces; do
 
     # Get all resources in this namespace
     if ! resource_list=$(list_all "$HUB_URL/namespaces/$namespace/resources" resources); then
-        echo "  Skipping namespace $namespace: its resources could not be listed"
+        echo "  Skipping namespace $namespace: its resources could not be listed" >&2
         failed=$((failed + 1))
         continue
     fi
@@ -48,7 +48,7 @@ for namespace in $namespaces; do
 
         # Get all releases for this resource
         if ! release_list=$(list_all "$HUB_URL/namespaces/$namespace/resources/$resource/releases" releases); then
-            echo "    Skipping resource $resource: its releases could not be listed"
+            echo "    Skipping resource $resource: its releases could not be listed" >&2
             failed=$((failed + 1))
             namespace_kept=true
             continue
@@ -64,7 +64,7 @@ for namespace in $namespaces; do
                 continue
             fi
             if [[ "$public" == "true" ]]; then
-                echo "    Release $version is public and cannot be deleted"
+                echo "    Release $version is public and cannot be deleted" >&2
                 failed=$((failed + 1))
                 resource_kept=true
                 continue
@@ -77,7 +77,7 @@ for namespace in $namespaces; do
         done <<<"$releases"
 
         if [[ "$resource_kept" == true ]]; then
-            echo "    Skipping resource $resource: some of its releases remain"
+            echo "    Skipping resource $resource: some of its releases remain" >&2
             failed=$((failed + 1))
             namespace_kept=true
             continue
@@ -92,7 +92,7 @@ for namespace in $namespaces; do
     done
 
     if [[ "$namespace_kept" == true ]]; then
-        echo "  Skipping namespace $namespace: some of its resources remain"
+        echo "  Skipping namespace $namespace: some of its resources remain" >&2
         failed=$((failed + 1))
         continue
     fi
@@ -108,6 +108,6 @@ echo ""
 if [[ $failed -eq 0 ]]; then
     echo "Cleanup complete. All namespaces, resources, and releases deleted."
 else
-    echo "Cleanup finished; $failed items could not be deleted."
+    echo "Cleanup finished; $failed items could not be deleted." >&2
     exit 1
 fi

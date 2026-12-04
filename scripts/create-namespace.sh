@@ -14,7 +14,7 @@ set -e
 #   ./scripts/create-namespace.sh myorg
 #   ./scripts/create-namespace.sh myorg http://hub.cruciblehq.xyz:8080
 
-if [ $# -lt 1 ]; then
+if [[ $# -lt 1 ]]; then
     echo "Error: namespace name required" >&2
     echo "Usage: $0 <namespace> [hub-url]" >&2
     exit 1
@@ -39,10 +39,10 @@ HTTP_CODE=$(echo "$RESPONSE" | tail -1)
 BODY=$(echo "$RESPONSE" | sed '$d')
 
 # Check status code
-if [ "$HTTP_CODE" = "000" ]; then
+if [[ "$HTTP_CODE" == "000" ]]; then
     echo "Error: Could not connect to Hub at $HUB_URL. Make sure the Hub server is running" >&2
     exit 1
-elif [ "$HTTP_CODE" = "201" ]; then
+elif [[ "$HTTP_CODE" == "201" ]]; then
     echo "$BODY" | jq .
     echo "Namespace '$NAMESPACE' created successfully"
 else

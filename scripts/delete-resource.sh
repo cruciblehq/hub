@@ -24,9 +24,9 @@ set -e
 
 source "$(dirname "$0")/lib.sh"
 
-if [ $# -lt 2 ]; then
-    echo "Error: namespace and resource name required"
-    echo "Usage: $0 <namespace> <resource> [options]"
+if [[ $# -lt 2 ]]; then
+    echo "Error: namespace and resource name required" >&2
+    echo "Usage: $0 <namespace> <resource> [options]" >&2
     exit 1
 fi
 
@@ -52,8 +52,8 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         *)
-            echo "Unknown option: $1"
-            echo "Use --help for usage information"
+            echo "Unknown option: $1" >&2
+            echo "Use --help for usage information" >&2
             exit 1
             ;;
     esac
@@ -69,8 +69,8 @@ echo "Releases: $RELEASE_COUNT"
 jq -r '.[] | "  \(.version)" + (if .public == true then " (public)" else "" end)' <<<"$RELEASE_LIST"
 echo ""
 
-if [ "$PUBLIC_COUNT" -gt 0 ]; then
-    echo "$PUBLIC_COUNT public releases cannot be deleted, so the resource will be kept."
+if [[ "$PUBLIC_COUNT" -gt 0 ]]; then
+    echo "$PUBLIC_COUNT public releases cannot be deleted, so the resource will be kept." >&2
     echo ""
     PROMPT="Delete the releases that are not public? [y/N] "
 else
@@ -78,7 +78,7 @@ else
 fi
 
 # Confirm deletion
-if [ "$SKIP_CONFIRM" = false ]; then
+if [[ "$SKIP_CONFIRM" == false ]]; then
     read -r -p "$PROMPT" confirm
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
         echo "Aborted"
@@ -89,7 +89,7 @@ fi
 # Delete all releases that are not public first
 FAILED=0
 while read -r version; do
-    if [ -z "$version" ]; then
+    if [[ -z "$version" ]]; then
         continue
     fi
     echo "Deleting release $version..."
@@ -98,8 +98,8 @@ while read -r version; do
     fi
 done <<<"$(jq -r '.[] | select(.public != true) | .version' <<<"$RELEASE_LIST")"
 
-if [ "$PUBLIC_COUNT" -gt 0 ] || [ "$FAILED" -gt 0 ]; then
-    echo "Resource '$NAMESPACE/$RESOURCE' kept: $PUBLIC_COUNT public releases, $FAILED failed deletes"
+if [[ "$PUBLIC_COUNT" -gt 0 || "$FAILED" -gt 0 ]]; then
+    echo "Resource '$NAMESPACE/$RESOURCE' kept: $PUBLIC_COUNT public releases, $FAILED failed deletes" >&2
     exit 1
 fi
 
