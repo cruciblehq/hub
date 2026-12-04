@@ -17,7 +17,7 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 	"github.com/cruciblehq/utils-go/httpx"
-	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite" // Registers the "sqlite" driver that openDB opens the database with.
 )
 
 const (

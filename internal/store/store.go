@@ -619,7 +619,7 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 	}
 
 	path := s.archiveFinalPath(namespace, resource, version, digest)
-	if err := insertRelease(ctx, tx, namespace, resource, version, digest, path, size); err != nil {
+	if err := insertRelease(ctx, tx, registry.Release{Namespace: namespace, Resource: resource, Version: version, Digest: digest, Size: size}, path); err != nil {
 		return nil, s.insertReleaseError(ctx, tx, err, namespace, resource, version)
 	}
 	rel, err := getRelease(ctx, tx, namespace, resource, version)

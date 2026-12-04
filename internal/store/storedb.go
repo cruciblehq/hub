@@ -177,14 +177,15 @@ func removeResource(ctx context.Context, q queryer, namespace, resource string) 
 	return err
 }
 
-// Executes an INSERT statement for a new release with its archive.
+// Executes an INSERT statement for the new release rel with its archive at
+// path.
 //
-// The archive at path has the given digest and size. Returns the raw database
-// error on failure without any translation or logging.
-func insertRelease(ctx context.Context, q queryer, namespace, resource, version, digest, path string, size int64) error {
+// Takes the identity, digest, and size of rel; the times are now. Returns the
+// raw database error on failure without any translation or logging.
+func insertRelease(ctx context.Context, q queryer, rel registry.Release, path string) error {
 	now := time.Now().Unix()
 
-	_, err := q.ExecContext(ctx, sqlReleasesInsert, namespace, resource, version, digest, size, path, now, now)
+	_, err := q.ExecContext(ctx, sqlReleasesInsert, rel.Namespace, rel.Resource, rel.Version, rel.Digest, rel.Size, path, now, now)
 	return err
 }
 
