@@ -87,7 +87,11 @@ func main() {
 	limit := maxArchiveSize(logger)
 
 	db := openDB(logger)
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Error("failed to close the database", "error", err.Error())
+		}
+	}()
 	reg := openStore(logger, db)
 
 	// Serve until an interrupt signal, then shut down gracefully.
