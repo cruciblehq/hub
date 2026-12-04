@@ -2,10 +2,10 @@ package store
 
 import (
 	"encoding/base64"
-	"encoding/json"
 
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/utils-go/codec"
 )
 
 // Position of a release in the release list, which is ordered by creation
@@ -13,8 +13,8 @@ import (
 //
 // The zero value comes before every release.
 type releaseKey struct {
-	CreatedAt int64  `json:"created_at"` // When the release was created.
-	Version   string `json:"version"`    // Version of the release.
+	CreatedAt int64  `codec:"created_at"` // When the release was created.
+	Version   string `codec:"version"`    // Version of the release.
 }
 
 // Returns the most items in a page.
@@ -69,8 +69,8 @@ func decodeNameCursor(cursor string, validate func(string) error) (string, error
 //
 // The cursor is the key as JSON in unpadded base64url.
 func encodeReleaseCursor(rel registry.Release) string {
-	// Marshaling a struct of an integer and a string cannot fail.
-	data, _ := json.Marshal(releaseKey{CreatedAt: rel.CreatedAt, Version: rel.Version})
+	// Encoding a struct of an integer and a string cannot fail.
+	data, _ := codec.Encode(releaseKey{CreatedAt: rel.CreatedAt, Version: rel.Version}, codec.JSON)
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
@@ -90,7 +90,7 @@ func decodeReleaseCursor(cursor string) (releaseKey, error) {
 		return releaseKey{}, invalid
 	}
 	var key releaseKey
-	if err := json.Unmarshal(data, &key); err != nil {
+	if err := codec.Decode(data, &key, codec.JSON); err != nil {
 		return releaseKey{}, invalid
 	}
 	if key.CreatedAt <= 0 {
