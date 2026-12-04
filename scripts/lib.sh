@@ -32,7 +32,7 @@ print_http_error() {
 # prints the error to stderr and returns 1.
 list_all() {
     local url=$1 key=$2
-    local accept="application/vnd.crucible.${key%s}-list.v0+json"
+    local accept="application/vnd.crucible.registry.${key%s}-list.v0+json"
     local items='[]' cursor='' page_url response http_code body
     while :; do
         page_url="$url?limit=1000"

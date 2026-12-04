@@ -27,8 +27,8 @@ echo "Creating namespace '$NAMESPACE' on $HUB_URL..."
 
 # Create namespace via API
 RESPONSE=$(curl -X PUT "$HUB_URL/namespaces/$NAMESPACE" \
-    -H "Content-Type: application/vnd.crucible.namespace-info.v0+json" \
-    -H "Accept: application/vnd.crucible.namespace.v0+json" \
+    -H "Content-Type: application/vnd.crucible.registry.namespace-info.v0+json" \
+    -H "Accept: application/vnd.crucible.registry.namespace.v0+json" \
     -d "{\"description\":\"\"}" \
     -w "\n%{http_code}" \
     --max-time 10 \
