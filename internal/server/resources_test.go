@@ -19,7 +19,10 @@ func newNamespaceClient(t *testing.T) *registry.Client {
 func TestCreateResource(t *testing.T) {
 	client := newNamespaceClient(t)
 
-	res, err := client.CreateResource(context.Background(), "crucible", "machine-default", registry.ResourceInfo{Type: "machine", Description: "default machine"})
+	res, err := client.CreateResource(context.Background(), "crucible", "machine-default", registry.ResourceInfo{
+		Type:        "machine",
+		Description: "default machine",
+	})
 	if err != nil {
 		t.Fatalf("CreateResource() = %v", err)
 	}
@@ -81,7 +84,10 @@ func TestReadResource_NotFound(t *testing.T) {
 func TestUpdateResource(t *testing.T) {
 	client := newNamespaceClient(t)
 	ctx := context.Background()
-	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine", Description: "old"}); err != nil {
+	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{
+		Type:        "machine",
+		Description: "old",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -148,7 +154,10 @@ func TestListResources(t *testing.T) {
 		t.Fatalf("first page = %+v, want alpha", first.Resources)
 	}
 
-	second, err := client.ListResources(ctx, "crucible", registry.Page{Cursor: first.NextCursor, Limit: 1})
+	second, err := client.ListResources(ctx, "crucible", registry.Page{
+		Cursor: first.NextCursor,
+		Limit:  1,
+	})
 	if err != nil {
 		t.Fatalf("ListResources() = %v", err)
 	}

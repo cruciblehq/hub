@@ -14,12 +14,12 @@ import (
 func (h *Handler) listNamespaces(w http.ResponseWriter, r *http.Request) {
 	page, err := parsePage(r)
 	if err != nil {
-		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		h.fail(w, r, badRequest(err))
 		return
 	}
 	list, err := h.registry.ListNamespaces(r.Context(), page)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	httpx.Write(w, registry.MediaTypeNamespaceList, registry.BodyFormat, http.StatusOK, list)
@@ -34,13 +34,13 @@ func (h *Handler) createNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	var info registry.NamespaceInfo
 	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceInfo, registry.BodyFormat, &info); err != nil {
-		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		h.fail(w, r, badRequest(err))
 		return
 	}
 
 	ns, err := h.registry.CreateNamespace(r.Context(), namespace, info)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 
@@ -56,7 +56,7 @@ func (h *Handler) readNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	ns, err := h.registry.ReadNamespace(r.Context(), namespace)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
@@ -70,13 +70,13 @@ func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	var update registry.NamespaceUpdate
 	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceUpdate, registry.BodyFormat, &update); err != nil {
-		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		h.fail(w, r, badRequest(err))
 		return
 	}
 
 	ns, err := h.registry.UpdateNamespace(r.Context(), namespace, update)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
@@ -89,7 +89,7 @@ func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) removeNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	if err := h.registry.RemoveNamespace(r.Context(), namespace); err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

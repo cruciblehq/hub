@@ -145,8 +145,8 @@ func TestHandler_InternalErrorHidden(t *testing.T) {
 	if regErr.Code != registry.ErrorCodeInternalError {
 		t.Errorf("Code = %q, want %q", regErr.Code, registry.ErrorCodeInternalError)
 	}
-	if regErr.Message != "internal error" {
-		t.Errorf("Message = %q, want %q", regErr.Message, "internal error")
+	if regErr.Message != errMsgInternal {
+		t.Errorf("Message = %q, want %q", regErr.Message, errMsgInternal)
 	}
 	if !strings.Contains(logs.String(), "/var/secret/hub.db") {
 		t.Errorf("log = %q, want the internal error", logs.String())

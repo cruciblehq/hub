@@ -6,6 +6,7 @@ import (
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Position of a release in the release list, which is ordered by creation
@@ -32,7 +33,10 @@ func pageLimit(page registry.Page) int {
 // Fails with [registry.ErrorCodeBadRequest] if it is not.
 func checkPage(page registry.Page) error {
 	if err := page.Validate(); err != nil {
-		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+		return &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: crex.Reason(err),
+		}
 	}
 	return nil
 }
@@ -56,11 +60,17 @@ func decodeNameCursor(cursor string, validate func(string) error) (string, error
 	}
 	data, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
-		return "", &registry.Error{Code: registry.ErrorCodeBadRequest, Message: errMsgInvalidCursor}
+		return "", &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: errMsgInvalidCursor,
+		}
 	}
 	name := string(data)
 	if err := validate(name); err != nil {
-		return "", &registry.Error{Code: registry.ErrorCodeBadRequest, Message: errMsgInvalidCursor}
+		return "", &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: errMsgInvalidCursor,
+		}
 	}
 	return name, nil
 }
@@ -70,7 +80,10 @@ func decodeNameCursor(cursor string, validate func(string) error) (string, error
 // The cursor is the key as JSON in unpadded base64url.
 func encodeReleaseCursor(rel registry.Release) string {
 	// Encoding a struct of an integer and a string cannot fail.
-	data, _ := codec.Encode(releaseKey{CreatedAt: rel.CreatedAt, Version: rel.Version}, codec.JSON)
+	data, _ := codec.Encode(releaseKey{
+		CreatedAt: rel.CreatedAt,
+		Version:   rel.Version,
+	}, codec.JSON)
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
@@ -84,7 +97,10 @@ func decodeReleaseCursor(cursor string) (releaseKey, error) {
 	if cursor == "" {
 		return releaseKey{}, nil
 	}
-	invalid := &registry.Error{Code: registry.ErrorCodeBadRequest, Message: errMsgInvalidCursor}
+	invalid := &registry.Error{
+		Code:    registry.ErrorCodeBadRequest,
+		Message: errMsgInvalidCursor,
+	}
 	data, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
 		return releaseKey{}, invalid

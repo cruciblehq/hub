@@ -55,11 +55,17 @@ func TestDecodeNameCursor_InvalidName(t *testing.T) {
 }
 
 func TestReleaseCursor_RoundTrip(t *testing.T) {
-	key, err := decodeReleaseCursor(encodeReleaseCursor(registry.Release{Version: "1.2.3", CreatedAt: 42}))
+	key, err := decodeReleaseCursor(encodeReleaseCursor(registry.Release{
+		Version:   "1.2.3",
+		CreatedAt: 42,
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key != (releaseKey{CreatedAt: 42, Version: "1.2.3"}) {
+	if key != (releaseKey{
+		CreatedAt: 42,
+		Version:   "1.2.3",
+	}) {
 		t.Errorf("key = %+v, want {42 1.2.3}", key)
 	}
 }
@@ -90,6 +96,9 @@ func TestDecodeReleaseCursor_NoCreationTime(t *testing.T) {
 }
 
 func TestDecodeReleaseCursor_InvalidVersion(t *testing.T) {
-	_, err := decodeReleaseCursor(encodeReleaseCursor(registry.Release{Version: "bad", CreatedAt: 42}))
+	_, err := decodeReleaseCursor(encodeReleaseCursor(registry.Release{
+		Version:   "bad",
+		CreatedAt: 42,
+	}))
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }

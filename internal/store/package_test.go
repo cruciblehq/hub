@@ -39,7 +39,7 @@ func buildPackage(t *testing.T, name string, typ manifest.ResourceType, version 
 	var config any
 	switch typ {
 	case manifest.TypeMachine:
-		config = &manifest.Machine{}
+		config = &manifest.Machine{Agent: "4a57508c0e1f2d3b4a5c6d7e8f9a0b1c2d3e4f50"}
 	case manifest.TypeInterface:
 		config = &manifest.Interface{}
 	case manifest.TypeBlueprint:
@@ -48,8 +48,12 @@ func buildPackage(t *testing.T, name string, typ manifest.ResourceType, version 
 		t.Fatalf("no test config for resource type %q", typ)
 	}
 	return encodePackage(t, &manifest.Manifest{
-		Resource: manifest.Resource{Type: typ, Name: name, Version: version},
-		Config:   config,
+		Resource: manifest.Resource{
+			Type:    typ,
+			Name:    name,
+			Version: version,
+		},
+		Config: config,
 	})
 }
 
@@ -118,8 +122,16 @@ func TestCheckPackageOtherVersion(t *testing.T) {
 
 func TestCheckPackageBlueprint(t *testing.T) {
 	pkg := encodePackage(t, &manifest.Manifest{
-		Resource: manifest.Resource{Type: manifest.TypeBlueprint, Name: "acme/shop", Version: "1.0.0"},
-		Config:   &manifest.Blueprint{Services: []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0"}}},
+		Resource: manifest.Resource{
+			Type:    manifest.TypeBlueprint,
+			Name:    "acme/shop",
+			Version: "1.0.0",
+		},
+		Config: &manifest.Blueprint{
+			Services: []manifest.Ref{
+				{ID: "api", Ref: "acme/api 1.0.0"},
+			},
+		},
 	})
 
 	if err := checkPackage(bytes.NewReader(pkg), "acme", "shop", "blueprint", "1.0.0"); err != nil {
@@ -129,8 +141,16 @@ func TestCheckPackageBlueprint(t *testing.T) {
 
 func TestCheckPackageBlueprintLocalFile(t *testing.T) {
 	pkg := encodePackage(t, &manifest.Manifest{
-		Resource: manifest.Resource{Type: manifest.TypeBlueprint, Name: "acme/shop", Version: "1.0.0"},
-		Config:   &manifest.Blueprint{Services: []manifest.Ref{{ID: "web", Ref: "file:dist/web.tar.zst"}}},
+		Resource: manifest.Resource{
+			Type:    manifest.TypeBlueprint,
+			Name:    "acme/shop",
+			Version: "1.0.0",
+		},
+		Config: &manifest.Blueprint{
+			Services: []manifest.Ref{
+				{ID: "web", Ref: "file:dist/web.tar.zst"},
+			},
+		},
 	})
 
 	err := checkPackage(bytes.NewReader(pkg), "acme", "shop", "blueprint", "1.0.0")

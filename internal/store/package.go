@@ -10,6 +10,7 @@ import (
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/archive"
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Most bytes the manifest of a package may have.
@@ -35,10 +36,10 @@ func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error
 
 	m, err := manifest.Decode(bytes.NewReader(data))
 	if err != nil {
-		return badPackage(errMsgPackageManifestInvalid, err)
+		return badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
 	}
 	if err := m.Validate(); err != nil {
-		return badPackage(errMsgPackageManifestInvalid, err)
+		return badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
 	}
 
 	if expected := fmt.Sprintf("%s/%s", namespace, resource); m.Resource.Name != expected {
@@ -49,7 +50,7 @@ func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error
 	}
 	v, err := reference.ParseVersion(m.Resource.Version)
 	if err != nil {
-		return badPackage(errMsgPackageManifestInvalid, err)
+		return badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
 	}
 	if v.String() != version {
 		return badPackage(errMsgPackageVersion, m.Resource.Version, version)
@@ -57,7 +58,7 @@ func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error
 
 	if bp, ok := m.Config.(*manifest.Blueprint); ok {
 		if err := bp.ValidatePortable(); err != nil {
-			return badPackage(errMsgPackageNotPortable, err)
+			return badPackage(errMsgPackageNotPortable, crex.Reason(err))
 		}
 	}
 	return nil
@@ -65,5 +66,8 @@ func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error
 
 // Returns a bad request error with the message format fills with args.
 func badPackage(format string, args ...any) *registry.Error {
-	return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: fmt.Sprintf(format, args...)}
+	return &registry.Error{
+		Code:    registry.ErrorCodeBadRequest,
+		Message: fmt.Sprintf(format, args...),
+	}
 }

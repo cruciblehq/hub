@@ -70,7 +70,12 @@ func maxArchiveSize(logger *slog.Logger) int64 {
 	}
 	n, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || n <= 0 {
-		logger.Error("archive size limit is not a positive whole number of bytes", "variable", envMaxArchiveSize, "value", value)
+		crex.LogError(logger, crex.Fail(nil).
+			Description("cannot read the archive size limit").
+			Reason("%s is %q, which is not a positive whole number of bytes", crex.Safe(envMaxArchiveSize), value).
+			Recovery("Set %s to a positive whole number of bytes, or unset it to use the default of %d bytes.", crex.Safe(envMaxArchiveSize), crex.Safe(defaultMaxArchiveSize)).
+			Blame(crex.BlameUser).
+			Err())
 		os.Exit(1)
 	}
 	return n
@@ -89,7 +94,10 @@ func main() {
 	db := openDB(logger)
 	defer func() {
 		if err := db.Close(); err != nil {
-			logger.Error("failed to close the database", "error", err.Error())
+			crex.LogError(logger, crex.From(crex.Explain(err)).
+				Description("cannot close the database").
+				Detail("path", dbPath()).
+				Err())
 		}
 	}()
 	reg := openStore(logger, db)
@@ -100,13 +108,23 @@ func main() {
 
 	handler, err := server.NewHandler(reg, logger, limit)
 	if err != nil {
-		logger.Error("failed to create handler", "error", err)
+		crex.LogError(logger, crex.From(err).
+			Description("cannot create the request handler").
+			Err())
 		os.Exit(1)
 	}
 	srv := newServer(handler)
-	logger.Info("starting hub server", "addr", srv.Addr, "db", dbPath(), "archives", archiveRoot(), "max_archive_size", limit)
+	logger.Info("starting hub server",
+		"addr", srv.Addr,
+		"db", dbPath(),
+		"archives", archiveRoot(),
+		"max_archive_size", limit,
+	)
 	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
-		logger.Error("server failed", "error", err)
+		crex.LogError(logger, crex.From(crex.Explain(err)).
+			Description("cannot serve the registry API").
+			Detail("address", srv.Addr).
+			Err())
 		os.Exit(1)
 	}
 
@@ -117,7 +135,10 @@ func main() {
 func openDB(logger *slog.Logger) *sql.DB {
 	db, err := sql.Open("sqlite", fmt.Sprintf("%s?_pragma=foreign_keys(1)", dbPath()))
 	if err != nil {
-		logger.Error("failed to open database", "error", err)
+		crex.LogError(logger, crex.From(err).
+			Description("cannot open the database").
+			Detail("path", dbPath()).
+			Err())
 		os.Exit(1)
 	}
 	return db
@@ -128,12 +149,19 @@ func openDB(logger *slog.Logger) *sql.DB {
 func openStore(logger *slog.Logger, db *sql.DB) *store.SQLStore {
 	root := archiveRoot()
 	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
-		logger.Error("failed to create archive root", "path", root, "error", err)
+		crex.LogError(logger, crex.From(crex.Explain(err)).
+			Description("cannot create the archive directory").
+			Reason("%s could not be created", root).
+			Recovery("Set %s to a directory hub can create and write, then restart hub.", crex.Safe(envArchiveRoot)).
+			Err())
 		os.Exit(1)
 	}
 	reg, err := store.New(context.Background(), db, root, logger)
 	if err != nil {
-		logger.Error("failed to create registry", "error", err)
+		crex.LogError(logger, crex.From(crex.Explain(err)).
+			Description("cannot open the registry store").
+			Detail("path", dbPath()).
+			Err())
 		os.Exit(1)
 	}
 	return reg

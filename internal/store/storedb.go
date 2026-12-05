@@ -319,7 +319,10 @@ func listReleases(ctx context.Context, q queryer, namespace, resource string, af
 
 	releases := []registry.Release{}
 	for rows.Next() {
-		rel := registry.Release{Namespace: namespace, Resource: resource}
+		rel := registry.Release{
+			Namespace: namespace,
+			Resource:  resource,
+		}
 		if err := rows.Scan(&rel.Version, &rel.Public, &rel.Digest, &rel.Size, &rel.CreatedAt, &rel.UpdatedAt); err != nil {
 			return nil, err
 		}

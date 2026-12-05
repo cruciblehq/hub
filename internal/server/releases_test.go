@@ -25,8 +25,14 @@ func buildPackage(t *testing.T, version string) []byte {
 	t.Helper()
 	var data bytes.Buffer
 	err := manifest.Encode(&data, &manifest.Manifest{
-		Resource: manifest.Resource{Type: manifest.TypeMachine, Name: "crucible/machine-default", Version: version},
-		Config:   &manifest.Machine{},
+		Resource: manifest.Resource{
+			Type:    manifest.TypeMachine,
+			Name:    "crucible/machine-default",
+			Version: version,
+		},
+		Config: &manifest.Machine{
+			Agent: "4a57508c0e1f2d3b4a5c6d7e8f9a0b1c2d3e4f50",
+		},
 	})
 	if err != nil {
 		t.Fatalf("encode manifest: %v", err)
@@ -226,7 +232,10 @@ func TestListReleases(t *testing.T) {
 		t.Fatal("NextCursor = \"\", want a cursor")
 	}
 
-	second, err := client.ListReleases(ctx, "crucible", "machine-default", registry.Page{Cursor: first.NextCursor, Limit: 2})
+	second, err := client.ListReleases(ctx, "crucible", "machine-default", registry.Page{
+		Cursor: first.NextCursor,
+		Limit:  2,
+	})
 	if err != nil {
 		t.Fatalf("ListReleases() = %v", err)
 	}

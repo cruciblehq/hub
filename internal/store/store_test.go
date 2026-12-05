@@ -32,8 +32,15 @@ func machinePackage(t *testing.T, version string) *bytes.Reader {
 func otherMachineBuild(t *testing.T, version string) *bytes.Reader {
 	t.Helper()
 	return bytes.NewReader(encodePackage(t, &manifest.Manifest{
-		Resource: manifest.Resource{Type: manifest.TypeMachine, Name: "crucible/machine-default", Description: "another build", Version: version},
-		Config:   &manifest.Machine{},
+		Resource: manifest.Resource{
+			Type:        manifest.TypeMachine,
+			Name:        "crucible/machine-default",
+			Description: "another build",
+			Version:     version,
+		},
+		Config: &manifest.Machine{
+			Agent: "4a57508c0e1f2d3b4a5c6d7e8f9a0b1c2d3e4f50",
+		},
 	}))
 }
 
@@ -494,7 +501,10 @@ func TestListNamespacesNextPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list first: %v", err)
 	}
-	last, err := s.ListNamespaces(ctx, registry.Page{Cursor: first.NextCursor, Limit: 2})
+	last, err := s.ListNamespaces(ctx, registry.Page{
+		Cursor: first.NextCursor,
+		Limit:  2,
+	})
 	if err != nil {
 		t.Fatalf("list next: %v", err)
 	}
@@ -587,7 +597,10 @@ func TestListResourcesPages(t *testing.T) {
 		t.Fatal("NextCursor = empty, want a cursor")
 	}
 
-	last, err := s.ListResources(ctx, "crucible", registry.Page{Cursor: first.NextCursor, Limit: 1})
+	last, err := s.ListResources(ctx, "crucible", registry.Page{
+		Cursor: first.NextCursor,
+		Limit:  1,
+	})
 	if err != nil {
 		t.Fatalf("list next: %v", err)
 	}
@@ -654,7 +667,10 @@ func TestListReleasesPages(t *testing.T) {
 		t.Fatal("NextCursor = empty, want a cursor")
 	}
 
-	last, err := s.ListReleases(ctx, "crucible", "machine-default", registry.Page{Cursor: first.NextCursor, Limit: 2})
+	last, err := s.ListReleases(ctx, "crucible", "machine-default", registry.Page{
+		Cursor: first.NextCursor,
+		Limit:  2,
+	})
 	if err != nil {
 		t.Fatalf("list next: %v", err)
 	}

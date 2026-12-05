@@ -3,6 +3,7 @@ package store
 import (
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Checks the namespace name a store method takes.
@@ -10,7 +11,10 @@ import (
 // Fails with [registry.ErrorCodeBadRequest] when the name is not valid.
 func checkNamespace(namespace string) error {
 	if err := reference.ValidateNamespace(namespace); err != nil {
-		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+		return &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: crex.Reason(err),
+		}
 	}
 	return nil
 }
@@ -23,7 +27,10 @@ func checkResource(namespace, resource string) error {
 		return err
 	}
 	if err := reference.ValidateName(resource); err != nil {
-		return &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+		return &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: crex.Reason(err),
+		}
 	}
 	return nil
 }
@@ -39,7 +46,10 @@ func checkRelease(namespace, resource, version string) (string, error) {
 	}
 	v, err := reference.ParseVersion(version)
 	if err != nil {
-		return "", &registry.Error{Code: registry.ErrorCodeBadRequest, Message: err.Error()}
+		return "", &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: crex.Reason(err),
+		}
 	}
 	return v.String(), nil
 }

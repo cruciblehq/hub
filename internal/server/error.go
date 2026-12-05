@@ -5,40 +5,83 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
 const (
-	errMsgInternal        = "internal error"
+	errMsgInternal        = "the registry failed while handling the request"
 	errMsgArchiveTooLarge = "the release body is larger than the limit of %d bytes"
+	errMsgUnauthorized    = "the request has no valid credential"
+	recoveryDownload      = "The client can download the archive again. If it keeps failing, check that the archive file can be read."
 )
 
-// Writes an error response.
+// Answers the request with err, as the [registry.Error] that [Handler.answer]
+// gives it, and logs it.
 //
-// Constructs a [registry.Error] with the provided code and message, and
-// encodes it with the specified HTTP status code. Then writes the response
-// with the [registry.MediaTypeError] media type.
-func (h *Handler) fail(w http.ResponseWriter, _ *http.Request, code registry.ErrorCode, message string, status int) {
-	err := &registry.Error{
-		Code:    code,
-		Message: message,
+// The status follows the code (see [registry.ErrorCode.HTTPStatus]). A refusal
+// is the fault of the client, so it is logged at info level. Any other failure
+// is a failure of the hub, logged at error level for whoever runs it. The
+// answer and both records carry the identifier of the request.
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	e := h.answer(err)
+	e.RequestID = httpx.RequestID(r.Context())
+	if e.Code == registry.ErrorCodeInternalError {
+		h.logFailure(r, crex.From(err).
+			Description("cannot handle the request").
+			Err())
+	} else {
+		h.logger.Info("request refused",
+			"error", err,
+			"method", r.Method,
+			"path", r.URL.Path,
+			httpx.RequestIDKey, e.RequestID,
+		)
 	}
-	httpx.Write(w, registry.MediaTypeError, registry.BodyFormat, status, err)
+	httpx.Write(w, registry.MediaTypeError, registry.BodyFormat, e.Code.HTTPStatus(), &e)
 }
 
-// Handles errors by converting them to appropriate HTTP responses.
+// Returns the [registry.Error] that tells the client about err.
 //
-// A [registry.Error] is answered with its code, its message, and the status
-// for its code ([registry.ErrorCode.HTTPStatus]). Any other error is logged
-// with the request method and path, and the client gets only a fixed internal
-// error message, so no internal detail leaks.
-func (h *Handler) failWithError(w http.ResponseWriter, r *http.Request, err error) {
+// A [registry.Error] with any code but [registry.ErrorCodeInternalError] is a
+// refusal of the request, and the client gets it as it is. Any other error is
+// a failure of the hub, whose reason goes to the client only when an error of
+// the chain is marked public ([crex.PublicReason]), since the client can do
+// nothing about the state of the hub. A plain message stands in for it
+// otherwise.
+func (h *Handler) answer(err error) registry.Error {
 	var regErr *registry.Error
-	if errors.As(err, &regErr) {
-		h.fail(w, r, regErr.Code, regErr.Message, regErr.Code.HTTPStatus())
-		return
+	if errors.As(err, &regErr) && regErr.Code != registry.ErrorCodeInternalError {
+		return *regErr
 	}
+	if reason, ok := crex.PublicReason(err); ok {
+		return registry.Error{
+			Code:    registry.ErrorCodeInternalError,
+			Message: reason,
+		}
+	}
+	return registry.Error{
+		Code:    registry.ErrorCodeInternalError,
+		Message: errMsgInternal,
+	}
+}
 
-	h.logger.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	h.fail(w, r, registry.ErrorCodeInternalError, errMsgInternal, http.StatusInternalServerError)
+// Returns a bad request error whose message is the reason err gives (see
+// [crex.Reason]).
+func badRequest(err error) *registry.Error {
+	return &registry.Error{
+		Code:    registry.ErrorCodeBadRequest,
+		Message: crex.Reason(err),
+	}
+}
+
+// Logs err, a failure of the hub while it serves r, for whoever runs the hub.
+//
+// The record names the method, the path, and the identifier of r.
+func (h *Handler) logFailure(r *http.Request, err error) {
+	crex.LogError(h.logger, err,
+		"method", r.Method,
+		"path", r.URL.Path,
+		httpx.RequestIDKey, httpx.RequestID(r.Context()),
+	)
 }

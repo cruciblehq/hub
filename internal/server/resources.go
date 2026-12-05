@@ -16,12 +16,12 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	page, err := parsePage(r)
 	if err != nil {
-		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		h.fail(w, r, badRequest(err))
 		return
 	}
 	list, err := h.registry.ListResources(r.Context(), namespace, page)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	httpx.Write(w, registry.MediaTypeResourceList, registry.BodyFormat, http.StatusOK, list)
@@ -37,13 +37,13 @@ func (h *Handler) createResource(w http.ResponseWriter, r *http.Request) {
 	resource := r.PathValue(registry.ParamResource)
 	var info registry.ResourceInfo
 	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceInfo, registry.BodyFormat, &info); err != nil {
-		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		h.fail(w, r, badRequest(err))
 		return
 	}
 
 	res, err := h.registry.CreateResource(r.Context(), namespace, resource, info)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 
@@ -60,7 +60,7 @@ func (h *Handler) readResource(w http.ResponseWriter, r *http.Request) {
 	resource := r.PathValue(registry.ParamResource)
 	res, err := h.registry.ReadResource(r.Context(), namespace, resource)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
@@ -75,13 +75,13 @@ func (h *Handler) updateResource(w http.ResponseWriter, r *http.Request) {
 	resource := r.PathValue(registry.ParamResource)
 	var update registry.ResourceUpdate
 	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceUpdate, registry.BodyFormat, &update); err != nil {
-		h.fail(w, r, registry.ErrorCodeBadRequest, err.Error(), http.StatusBadRequest)
+		h.fail(w, r, badRequest(err))
 		return
 	}
 
 	res, err := h.registry.UpdateResource(r.Context(), namespace, resource, update)
 	if err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
@@ -95,7 +95,7 @@ func (h *Handler) removeResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
 	if err := h.registry.RemoveResource(r.Context(), namespace, resource); err != nil {
-		h.failWithError(w, r, err)
+		h.fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -144,7 +144,10 @@ func TestListNamespaces(t *testing.T) {
 		t.Fatal("NextCursor = \"\", want a cursor")
 	}
 
-	second, err := client.ListNamespaces(ctx, registry.Page{Cursor: first.NextCursor, Limit: 1})
+	second, err := client.ListNamespaces(ctx, registry.Page{
+		Cursor: first.NextCursor,
+		Limit:  1,
+	})
 	if err != nil {
 		t.Fatalf("ListNamespaces() = %v", err)
 	}
