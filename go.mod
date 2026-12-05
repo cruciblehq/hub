@@ -3,8 +3,8 @@ module github.com/cruciblehq/hub
 go 1.25.1
 
 require (
-	github.com/cruciblehq/spec v0.0.0-20261204221439-28571d56000a
-	github.com/cruciblehq/utils-go v0.0.0-20261204220032-b0020058cf23
+	github.com/cruciblehq/spec v0.0.0-20261205225523-928f8c766d18
+	github.com/cruciblehq/utils-go v0.0.0-20261205224914-a13e1c960a44
 	modernc.org/sqlite v1.41.0
 )
 
@@ -20,6 +20,7 @@ require (
 	golang.org/x/exp v0.0.0-20250620022241-b7579e27df2b // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/sys v0.42.0 // indirect
+	golang.org/x/term v0.40.0 // indirect
 	golang.org/x/tools v0.41.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	modernc.org/libc v1.66.10 // indirect
