@@ -18,6 +18,7 @@ import (
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/utils-go/file"
 )
 
 const (
@@ -244,24 +245,31 @@ func (s *SQLStore) CreateResource(ctx context.Context, namespace, resource strin
 
 	res, err := insertResource(ctx, s.db, namespace, resource, info)
 	if err != nil {
-		if _, err := getResource(ctx, s.db, namespace, resource); err == nil {
-			return nil, &registry.Error{
-				Code:    registry.ErrorCodeResourceExists,
-				Message: errMsgResourceExists,
-			}
-		}
-
-		if _, err := getNamespace(ctx, s.db, namespace); err == sql.ErrNoRows {
-			return nil, &registry.Error{
-				Code:    registry.ErrorCodeNotFound,
-				Message: errMsgNamespaceNotFound,
-			}
-		}
-
-		return nil, err
+		return nil, insertResourceError(ctx, s.db, err, namespace, resource)
 	}
 
 	return res, nil
+}
+
+// Maps a failed insert of a resource to a registry error.
+//
+// Looks through q for the cause. Fails with [registry.ErrorCodeResourceExists]
+// if the resource exists, with [registry.ErrorCodeNotFound] if the namespace
+// does not exist, and otherwise with err unchanged.
+func insertResourceError(ctx context.Context, q queryer, err error, namespace, resource string) error {
+	if _, getErr := getResource(ctx, q, namespace, resource); getErr == nil {
+		return &registry.Error{
+			Code:    registry.ErrorCodeResourceExists,
+			Message: errMsgResourceExists,
+		}
+	}
+	if _, getErr := getNamespace(ctx, q, namespace); getErr == sql.ErrNoRows {
+		return &registry.Error{
+			Code:    registry.ErrorCodeNotFound,
+			Message: errMsgNamespaceNotFound,
+		}
+	}
+	return err
 }
 
 // Retrieves a resource with its release count and the version of its highest
@@ -419,15 +427,9 @@ func (s *SQLStore) MakeReleasePublic(ctx context.Context, namespace, resource, v
 	}
 	defer tx.Rollback()
 
-	current, err := getRelease(ctx, tx, namespace, resource, version)
+	current, err := getPrivateRelease(ctx, tx, namespace, resource, version)
 	if err != nil {
-		return nil, releaseError(err)
-	}
-	if current.Public {
-		return nil, &registry.Error{
-			Code:    registry.ErrorCodeReleasePublic,
-			Message: errMsgReleasePublic,
-		}
+		return nil, err
 	}
 	if err := s.checkCanBePublic(ctx, tx, current); err != nil {
 		return nil, err
@@ -515,15 +517,8 @@ func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, versi
 	}
 	defer tx.Rollback()
 
-	rel, err := getRelease(ctx, tx, namespace, resource, version)
-	if err != nil {
-		return releaseError(err)
-	}
-	if rel.Public {
-		return &registry.Error{
-			Code:    registry.ErrorCodeReleasePublic,
-			Message: errMsgReleasePublic,
-		}
+	if _, err := getPrivateRelease(ctx, tx, namespace, resource, version); err != nil {
+		return err
 	}
 
 	path, err := getArchivePath(ctx, tx, namespace, resource, version)
@@ -618,14 +613,7 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 			Message: crex.Reason(err),
 		}
 	}
-
-	res, err := getResource(ctx, s.db, namespace, resource)
-	if err == sql.ErrNoRows {
-		return nil, &registry.Error{
-			Code:    registry.ErrorCodeNotFound,
-			Message: errMsgResourceNotFound,
-		}
-	}
+	res, err := s.ReadResource(ctx, namespace, resource)
 	if err != nil {
 		return nil, err
 	}
@@ -639,28 +627,35 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 	if err := checkPackage(io.NewSectionReader(tmp, 0, size), namespace, resource, res.Type, version); err != nil {
 		return nil, err
 	}
+	return s.storeRelease(ctx, registry.Release{
+		Namespace: namespace,
+		Resource:  resource,
+		Version:   version,
+		Digest:    digest,
+		Size:      size,
+	}, tmp)
+}
 
+// Stores rel, a new release, with tmp as its archive, and returns it as stored.
+//
+// In one transaction, checks the release line with [SQLStore.checkReleaseLine],
+// inserts the release row, moves tmp to its final path, and commits. If the
+// commit fails after the move, the moved file is removed.
+func (s *SQLStore) storeRelease(ctx context.Context, rel registry.Release, tmp *file.AtomicFile) (*registry.Release, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
-	if err := s.checkReleaseLine(ctx, tx, namespace, resource, version); err != nil {
+	if err := s.checkReleaseLine(ctx, tx, rel.Namespace, rel.Resource, rel.Version); err != nil {
 		return nil, err
 	}
-
-	path := s.archiveFinalPath(namespace, resource, version, digest)
-	if err := insertRelease(ctx, tx, registry.Release{
-		Namespace: namespace,
-		Resource:  resource,
-		Version:   version,
-		Digest:    digest,
-		Size:      size,
-	}, path); err != nil {
-		return nil, insertReleaseError(ctx, tx, err, namespace, resource, version)
+	path := s.archiveFinalPath(rel.Namespace, rel.Resource, rel.Version, rel.Digest)
+	if err := insertRelease(ctx, tx, rel, path); err != nil {
+		return nil, insertReleaseError(ctx, tx, err, rel.Namespace, rel.Resource, rel.Version)
 	}
-	rel, err := getRelease(ctx, tx, namespace, resource, version)
+	stored, err := getRelease(ctx, tx, rel.Namespace, rel.Resource, rel.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -674,7 +669,25 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 		}
 		return nil, err
 	}
+	return stored, nil
+}
 
+// Returns the release through q, unless it is public, which fails with
+// [registry.ErrorCodeReleasePublic].
+//
+// A missing namespace, resource, or release fails with
+// [registry.ErrorCodeNotFound].
+func getPrivateRelease(ctx context.Context, q queryer, namespace, resource, version string) (*registry.Release, error) {
+	rel, err := getRelease(ctx, q, namespace, resource, version)
+	if err != nil {
+		return nil, releaseError(err)
+	}
+	if rel.Public {
+		return nil, &registry.Error{
+			Code:    registry.ErrorCodeReleasePublic,
+			Message: errMsgReleasePublic,
+		}
+	}
 	return rel, nil
 }
 

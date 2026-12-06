@@ -24,24 +24,10 @@ const maxManifestSize = 1 << 20
 // blueprint must also be portable. Fails with [registry.ErrorCodeBadRequest]
 // otherwise.
 func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error {
-	data, err := archive.ReadFile(pkg, archive.Zstd, manifest.ManifestFile, maxManifestSize)
-	switch {
-	case errors.Is(err, archive.ErrFileNotFound):
-		return badPackage(errMsgPackageNoManifest, manifest.ManifestFile)
-	case errors.Is(err, archive.ErrFileTooLarge):
-		return badPackage(errMsgPackageManifestTooLarge, manifest.ManifestFile, maxManifestSize)
-	case err != nil:
-		return badPackage(errMsgPackageNotArchive)
-	}
-
-	m, err := manifest.Decode(bytes.NewReader(data))
+	m, err := readPackageManifest(pkg)
 	if err != nil {
-		return badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
+		return err
 	}
-	if err := m.Validate(); err != nil {
-		return badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
-	}
-
 	if expected := fmt.Sprintf("%s/%s", namespace, resource); m.Resource.Name != expected {
 		return badPackage(errMsgPackageName, m.Resource.Name, expected)
 	}
@@ -62,6 +48,28 @@ func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error
 		}
 	}
 	return nil
+}
+
+// Reads the manifest at the root of pkg, a Zstandard tar, and checks that it
+// is valid. Fails with [registry.ErrorCodeBadRequest] otherwise.
+func readPackageManifest(pkg io.Reader) (*manifest.Manifest, error) {
+	data, err := archive.ReadFile(pkg, archive.Zstd, manifest.ManifestFile, maxManifestSize)
+	switch {
+	case errors.Is(err, archive.ErrFileNotFound):
+		return nil, badPackage(errMsgPackageNoManifest, manifest.ManifestFile)
+	case errors.Is(err, archive.ErrFileTooLarge):
+		return nil, badPackage(errMsgPackageManifestTooLarge, manifest.ManifestFile, maxManifestSize)
+	case err != nil:
+		return nil, badPackage(errMsgPackageNotArchive)
+	}
+	m, err := manifest.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
+	}
+	if err := m.Validate(); err != nil {
+		return nil, badPackage(errMsgPackageManifestInvalid, crex.Reason(err))
+	}
+	return m, nil
 }
 
 // Returns a bad request error with the message format fills with args.
