@@ -3,8 +3,8 @@ module github.com/cruciblehq/hub
 go 1.25.1
 
 require (
-	github.com/cruciblehq/spec v0.0.0-20261206144457-e527f4a60e0d
-	github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3
+	github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9
+	github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3
 	modernc.org/sqlite v1.41.0
 )
 

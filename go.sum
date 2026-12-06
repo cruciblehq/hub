@@ -1,7 +1,7 @@
-github.com/cruciblehq/spec v0.0.0-20261206144457-e527f4a60e0d h1:NigisOD4OWGRtyLumMM5jtjh6ZgFWzSShfApCE6jhlU=
-github.com/cruciblehq/spec v0.0.0-20261206144457-e527f4a60e0d/go.mod h1:usIBsFm/XaQ9f7RYu7G9Va9T4FWlnnTWAqiNeNjxrTc=
-github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3 h1:YANYeJvkytP4YLEgXQ2dJCqrXL5wNkHwzbvzHU/e0c4=
-github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3/go.mod h1:TRcHk6g5/W/mcnqTUO8UWzvE6ZqHku8aluUZItefKgo=
+github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9 h1:rKd36ZO5EJ/rLZCRH88oq79MJBklsSoRmYI3g7ODlsM=
+github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9/go.mod h1:EsbClk06u25dXYMA69dtnQBjlapp+JtKnX/g4cC04R8=
+github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3 h1:rO7h21lVLiT0lVCL9G91W5PYNbAnGUE2f4rjZOYVO0A=
+github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3/go.mod h1:20nYc0lBiikoqgI6PSoQoYoZJbK7lrsSUMoAhJnQrNs=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
