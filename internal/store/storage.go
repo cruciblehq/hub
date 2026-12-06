@@ -111,25 +111,35 @@ func (s *SQLStore) cleanupOrphanArchiveFiles(ctx context.Context) error {
 			dirs = append(dirs, path)
 			return nil
 		}
-
-		if !strings.HasSuffix(path, archiveExtension) && !strings.HasPrefix(d.Name(), file.TempPrefix) {
-			return nil
-		}
-
-		if _, ok := used[path]; ok {
-			return nil
-		}
-
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		s.logger.Info("removed orphan archive file", "path", path)
-		return nil
+		return s.removeOrphanArchiveFile(path, d.Name(), used)
 	})
 	if err != nil {
 		return err
 	}
 
+	s.removeArchiveDirs(dirs)
+	return nil
+}
+
+// Removes the file at path if it is an archive or a temporary file that no
+// stored release uses.
+func (s *SQLStore) removeOrphanArchiveFile(path, name string, used map[string]struct{}) error {
+	if !strings.HasSuffix(path, archiveExtension) && !strings.HasPrefix(name, file.TempPrefix) {
+		return nil
+	}
+	if _, ok := used[path]; ok {
+		return nil
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	s.logger.Info("removed orphan archive file", "path", path)
+	return nil
+}
+
+// Removes the directories below the archive root that are empty, deepest
+// first. Directories that are not empty stay.
+func (s *SQLStore) removeArchiveDirs(dirs []string) {
 	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
 	for _, dir := range dirs {
 		if filepath.Clean(dir) == filepath.Clean(s.archiveRoot) {
@@ -137,6 +147,4 @@ func (s *SQLStore) cleanupOrphanArchiveFiles(ctx context.Context) error {
 		}
 		_ = os.Remove(dir)
 	}
-
-	return nil
 }
