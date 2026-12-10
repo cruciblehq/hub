@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/hub/internal/store"
+	"github.com/cruciblehq/hub/store"
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/codec"

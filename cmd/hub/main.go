@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cruciblehq/hub/internal/server"
-	"github.com/cruciblehq/hub/internal/store"
+	"github.com/cruciblehq/hub/server"
+	"github.com/cruciblehq/hub/store"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 	"github.com/cruciblehq/utils-go/httpx"
