@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -132,7 +133,14 @@ func run(logger *slog.Logger, srv *http.Server, limit int64) error {
 		"archives", archiveRoot(),
 		"max_archive_size", limit,
 	)
-	if err := xhttp.Serve(ctx, srv, shutdownTimeout); err != nil {
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Description("cannot listen for the registry API").
+			Detail("address", srv.Addr).
+			Err()
+	}
+	if err := xhttp.Serve(ctx, srv, ln, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot serve the registry API").
 			Detail("address", srv.Addr).
