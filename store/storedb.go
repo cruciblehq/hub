@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/registry"
 )
 
 // Runs SQL statements, either directly on the database or inside a transaction.

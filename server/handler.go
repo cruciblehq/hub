@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Implements HTTP endpoints for the registry API.
@@ -77,7 +77,7 @@ func NewHandler(reg registry.Registry, logger *slog.Logger, maxArchiveSize int64
 // Every request gets an identifier, and a panic of a handler becomes a failure
 // of the hub. Requests without a valid credential are refused before routing.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	httpx.WithRequestID(httpx.Recover(http.HandlerFunc(h.route), h.fail)).ServeHTTP(w, r)
+	xhttp.WithRequestID(xhttp.Recover(http.HandlerFunc(h.route), h.fail)).ServeHTTP(w, r)
 }
 
 // Routes an authenticated request to its handler method.
@@ -85,7 +85,7 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) {
 	if !h.authenticated(r) {
 		h.fail(w, r, &registry.Error{
 			Code:    registry.ErrorCodeUnauthorized,
-			Message: errMsgUnauthorized,
+			Message: "the request has no valid credential",
 		})
 		return
 	}

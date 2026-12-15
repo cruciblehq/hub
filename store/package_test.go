@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/archive"
+	"github.com/cruciblehq/crux/archive"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func encodePackage(t *testing.T, m *manifest.Manifest) []byte {

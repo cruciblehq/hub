@@ -1,10 +1,3 @@
-// Package store implements the [registry.Registry] interface using SQL databases.
-//
-// Provides persistent storage of namespaces, resources, releases, and
-// archives. Supports any SQL database with a compatible driver (SQLite,
-// PostgreSQL, MySQL, etc.). Uses SQL transactions for changes whose checks
-// must hold until they are written, and foreign keys for referential
-// integrity. Safe for concurrent use.
 package store
 
 import (
@@ -15,10 +8,10 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xos"
 )
 
 const (
@@ -35,17 +28,13 @@ const (
 	errMsgReleasePublic     = "release is public and cannot change"
 	errMsgReleaseSuperseded = "the public release with version %q has the same major and minor and a higher version"
 	errMsgPublicPrerelease  = "a release with a prerelease version cannot be made public"
+)
 
-	errMsgPackageNoManifest       = "package has no manifest %q at its root"
-	errMsgPackageManifestTooLarge = "package manifest %q is larger than %d bytes"
-	errMsgPackageNotArchive       = "package is not a tar archive compressed with Zstandard"
-	errMsgPackageManifestInvalid  = "the package manifest is not valid because %s"
-	errMsgPackageName             = "package names resource %q where %q is expected"
-	errMsgPackageType             = "package has resource type %q where %q is expected"
-	errMsgPackageVersion          = "package has version %q where %q is expected"
-	errMsgPackageNotPortable      = "the package blueprint cannot be used on other machines because %s"
-
-	errMsgInvalidCursor = "page cursor was not issued by this registry"
+// Description and recovery of the failures of removing archive files that no
+// release uses.
+const (
+	descRemoveArchive = "cannot remove an archive file that no release uses"
+	recoveryOrphans   = "hub removes archive files that no release uses the next time it starts. If it keeps failing, check that the archive directory can be read and written."
 )
 
 // Implements the [registry.Registry] interface using SQL databases.
@@ -641,7 +630,7 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 // In one transaction, checks the release line with [SQLStore.checkReleaseLine],
 // inserts the release row, moves tmp to its final path, and commits. If the
 // commit fails after the move, the moved file is removed.
-func (s *SQLStore) storeRelease(ctx context.Context, rel registry.Release, tmp *file.AtomicFile) (*registry.Release, error) {
+func (s *SQLStore) storeRelease(ctx context.Context, rel registry.Release, tmp *xos.AtomicFile) (*registry.Release, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err

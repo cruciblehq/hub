@@ -4,16 +4,13 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 const (
-	errMsgInternal        = "the registry failed while handling the request"
-	errMsgArchiveTooLarge = "the release body is larger than the limit of %d bytes"
-	errMsgUnauthorized    = "the request has no valid credential"
-	recoveryDownload      = "The client can download the archive again. If it keeps failing, check that the archive file can be read."
+	errMsgInternal = "the registry failed while handling the request"
 )
 
 // Answers the request with err, as the [registry.Error] that [Handler.answer]
@@ -25,7 +22,7 @@ const (
 // answer and both records carry the identifier of the request.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	e := h.answer(err)
-	e.RequestID = httpx.RequestID(r.Context())
+	e.RequestID = xhttp.RequestID(r.Context())
 	if e.Code == registry.ErrorCodeInternalError {
 		h.logFailure(r, crex.From(err).
 			Description("cannot handle the request").
@@ -35,10 +32,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			"error", err,
 			"method", r.Method,
 			"path", r.URL.Path,
-			httpx.RequestIDKey, e.RequestID,
+			xhttp.RequestIDKey, e.RequestID,
 		)
 	}
-	httpx.Write(w, registry.MediaTypeError, registry.BodyFormat, e.Code.HTTPStatus(), &e)
+	xhttp.Write(w, registry.MediaTypeError, registry.BodyFormat, e.Code.HTTPStatus(), &e)
 }
 
 // Returns the [registry.Error] that tells the client about err.
@@ -82,6 +79,6 @@ func (h *Handler) logFailure(r *http.Request, err error) {
 	crex.LogError(h.logger, err,
 		"method", r.Method,
 		"path", r.URL.Path,
-		httpx.RequestIDKey, httpx.RequestID(r.Context()),
+		xhttp.RequestIDKey, xhttp.RequestID(r.Context()),
 	)
 }

@@ -3,11 +3,13 @@ package store
 import (
 	"encoding/base64"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry"
 )
+
+const errMsgInvalidCursor = "page cursor was not issued by this registry"
 
 // Position of a release in the release list, which is ordered by creation
 // time, then by version.

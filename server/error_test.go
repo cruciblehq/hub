@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func newLoggingHandler(t *testing.T, logs *bytes.Buffer) *Handler {
@@ -107,11 +107,12 @@ func TestLogFailure(t *testing.T) {
 	h := newLoggingHandler(t, &logs)
 	r := httptest.NewRequest("GET", registry.ArchivePath("crucible", "hub", "1.0.0"), nil)
 
+	const recovery = "The client can download the archive again."
 	h.logFailure(r, crex.From(crex.New("connection reset")).
 		Description("cannot send the archive").
-		Recovery(recoveryDownload).
+		Recovery(recovery).
 		Err())
-	if !strings.Contains(logs.String(), recoveryDownload) {
+	if !strings.Contains(logs.String(), recovery) {
 		t.Errorf("log = %q, want the recovery", logs.String())
 	}
 	if !strings.Contains(logs.String(), registry.ArchivePath("crucible", "hub", "1.0.0")) {

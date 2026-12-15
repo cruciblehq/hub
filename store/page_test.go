@@ -4,8 +4,8 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func TestPageLimit_Zero(t *testing.T) {

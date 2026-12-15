@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Archive file extension.
@@ -41,8 +41,8 @@ func (s *SQLStore) archiveFinalPath(namespace, resource, version, digest string)
 // must commit the file with [SQLStore.moveArchiveFile] or abort it. Fails with
 // an error wrapping [ErrReceiveArchive] and the cause when the copy fails, so
 // the caller can tell a failed read of archiveReader apart.
-func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *file.AtomicFile, digest string, size int64, err error) {
-	tmp, err = file.CreateAtomic(s.archiveRoot, file.DefaultFileMode)
+func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *xos.AtomicFile, digest string, size int64, err error) {
+	tmp, err = xos.CreateAtomic(s.archiveRoot, xos.DefaultFileMode)
 	if err != nil {
 		return nil, "", 0, crex.Wrap(ErrReceiveArchive, err)
 	}
@@ -61,13 +61,13 @@ func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *file.Atomic
 //
 // On failure, the temporary file is removed and directories left empty are
 // pruned.
-func (s *SQLStore) moveArchiveFile(tmp *file.AtomicFile, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), file.DefaultDirMode); err != nil {
+func (s *SQLStore) moveArchiveFile(tmp *xos.AtomicFile, path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), xos.DefaultDirMode); err != nil {
 		tmp.Abort()
 		return err
 	}
 	if err := tmp.Commit(path); err != nil {
-		file.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
+		xos.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
 		return err
 	}
 	return nil
@@ -85,7 +85,7 @@ func (s *SQLStore) removeArchiveFileAndParents(path string) error {
 		return err
 	}
 
-	return file.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
+	return xos.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
 }
 
 // Removes archive files that are not referenced by any stored release.
@@ -93,7 +93,7 @@ func (s *SQLStore) removeArchiveFileAndParents(path string) error {
 // This is run on startup to recover space from stale files left by older
 // server versions or interrupted operations.
 func (s *SQLStore) cleanupOrphanArchiveFiles(ctx context.Context) error {
-	if err := os.MkdirAll(s.archiveRoot, file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(s.archiveRoot, xos.DefaultDirMode); err != nil {
 		return err
 	}
 
@@ -124,7 +124,7 @@ func (s *SQLStore) cleanupOrphanArchiveFiles(ctx context.Context) error {
 // Removes the file at path if it is an archive or a temporary file that no
 // stored release uses.
 func (s *SQLStore) removeOrphanArchiveFile(path, name string, used map[string]struct{}) error {
-	if !strings.HasSuffix(path, archiveExtension) && !strings.HasPrefix(name, file.TempPrefix) {
+	if !strings.HasSuffix(path, archiveExtension) && !strings.HasPrefix(name, xos.TempPrefix) {
 		return nil
 	}
 	if _, ok := used[path]; ok {

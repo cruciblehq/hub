@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Lists one page of the releases of a resource.
@@ -31,7 +31,7 @@ func (h *Handler) listReleases(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeReleaseList, registry.BodyFormat, http.StatusOK, list)
+	xhttp.Write(w, registry.MediaTypeReleaseList, registry.BodyFormat, http.StatusOK, list)
 }
 
 // Retrieves release metadata.
@@ -47,7 +47,7 @@ func (h *Handler) readRelease(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusOK, rel)
+	xhttp.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusOK, rel)
 }
 
 // Makes a private release public.
@@ -63,7 +63,7 @@ func (h *Handler) makeReleasePublic(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusOK, rel)
+	xhttp.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusOK, rel)
 }
 
 // Permanently removes a release.
@@ -97,12 +97,12 @@ func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
 	body := http.MaxBytesReader(w, r.Body, h.maxArchiveSize)
 	tooLarge := &registry.Error{
 		Code:    registry.ErrorCodeArchiveTooLarge,
-		Message: fmt.Sprintf(errMsgArchiveTooLarge, h.maxArchiveSize),
+		Message: fmt.Sprintf("the release body is larger than the limit of %d bytes", h.maxArchiveSize),
 	}
 	var maxErr *http.MaxBytesError
 
 	var info registry.ReleaseInfo
-	archive, err := httpx.ReadMultipart(r.Header.Get(httpx.HeaderContentType), body, registry.MediaTypeReleaseInfo, registry.BodyFormat, &info, registry.MediaTypeArchive)
+	archive, err := xhttp.ReadMultipart(r.Header.Get(xhttp.HeaderContentType), body, registry.MediaTypeReleaseInfo, registry.BodyFormat, &info, registry.MediaTypeArchive)
 	if errors.As(err, &maxErr) {
 		h.fail(w, r, tooLarge)
 		return
@@ -125,8 +125,8 @@ func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, registry.ReleasePath(namespace, resource, rel.Version))
-	httpx.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusCreated, rel)
+	w.Header().Set(xhttp.HeaderLocation, registry.ReleasePath(namespace, resource, rel.Version))
+	xhttp.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusCreated, rel)
 }
 
 // Downloads the archive of a release.
@@ -153,13 +153,13 @@ func (h *Handler) downloadArchive(w http.ResponseWriter, r *http.Request) {
 	defer archive.Close()
 
 	filename := fmt.Sprintf("%s-%s.tar.zst", resource, rel.Version)
-	w.Header().Set(httpx.HeaderContentType, registry.MediaTypeArchive.String())
-	w.Header().Set(httpx.HeaderContentLength, strconv.FormatInt(rel.Size, 10))
-	w.Header().Set(httpx.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	w.Header().Set(xhttp.HeaderContentType, registry.MediaTypeArchive.String())
+	w.Header().Set(xhttp.HeaderContentLength, strconv.FormatInt(rel.Size, 10))
+	w.Header().Set(xhttp.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
 	if _, err := io.Copy(w, archive); err != nil {
 		h.logFailure(r, crex.From(err).
 			Description("cannot send the archive").
-			Recovery(recoveryDownload).
+			Recovery("The client can download the archive again. If it keeps failing, check that the archive file can be read.").
 			Err())
 	}
 }

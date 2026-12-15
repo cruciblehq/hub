@@ -12,8 +12,8 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func assertCode(t *testing.T, err error, want registry.ErrorCode) {

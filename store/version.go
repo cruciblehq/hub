@@ -1,6 +1,6 @@
 package store
 
-import "github.com/cruciblehq/spec/reference"
+import "github.com/cruciblehq/crux/reference"
 
 // Whether version has the same major and minor as candidate and is higher.
 func isHigherOnLine(version string, candidate *reference.Version) bool {

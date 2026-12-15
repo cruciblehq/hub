@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Lists one page of the resources in a namespace.
@@ -24,7 +24,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeResourceList, registry.BodyFormat, http.StatusOK, list)
+	xhttp.Write(w, registry.MediaTypeResourceList, registry.BodyFormat, http.StatusOK, list)
 }
 
 // Creates the resource the path names.
@@ -36,7 +36,7 @@ func (h *Handler) createResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
 	var info registry.ResourceInfo
-	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceInfo, registry.BodyFormat, &info); err != nil {
+	if err := xhttp.DecodeRequest(r, registry.MediaTypeResourceInfo, registry.BodyFormat, &info); err != nil {
 		h.fail(w, r, badRequest(err))
 		return
 	}
@@ -47,8 +47,8 @@ func (h *Handler) createResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set(httpx.HeaderLocation, registry.ResourcePath(namespace, res.Name))
-	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusCreated, res)
+	w.Header().Set(xhttp.HeaderLocation, registry.ResourcePath(namespace, res.Name))
+	xhttp.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusCreated, res)
 }
 
 // Retrieves resource metadata.
@@ -63,7 +63,7 @@ func (h *Handler) readResource(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
+	xhttp.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
 }
 
 // Changes the description of a resource.
@@ -74,7 +74,7 @@ func (h *Handler) updateResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
 	var update registry.ResourceUpdate
-	if err := httpx.DecodeRequest(r, registry.MediaTypeResourceUpdate, registry.BodyFormat, &update); err != nil {
+	if err := xhttp.DecodeRequest(r, registry.MediaTypeResourceUpdate, registry.BodyFormat, &update); err != nil {
 		h.fail(w, r, badRequest(err))
 		return
 	}
@@ -84,7 +84,7 @@ func (h *Handler) updateResource(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
+	xhttp.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
 }
 
 // Permanently removes a resource.

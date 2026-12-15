@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/crux/reference"
 )
 
 func mustVersion(t *testing.T, s string) *reference.Version {

@@ -15,10 +15,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/archive"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/archive"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func buildPackage(t *testing.T, version string) []byte {
@@ -73,7 +73,7 @@ func createRelease(t *testing.T, client *registry.Client, version string) *regis
 func putRelease(t *testing.T, srv *httptest.Server, version string, pkg []byte) *http.Response {
 	t.Helper()
 	var body bytes.Buffer
-	mw := httpx.NewMultipartWriter(&body, registry.MediaTypeReleaseInfo, registry.BodyFormat)
+	mw := xhttp.NewMultipartWriter(&body, registry.MediaTypeReleaseInfo, registry.BodyFormat)
 	if err := mw.Write(registry.ReleaseInfo{}, registry.MediaTypeArchive, bytes.NewReader(pkg)); err != nil {
 		t.Fatalf("write multipart body: %v", err)
 	}
@@ -82,7 +82,7 @@ func putRelease(t *testing.T, srv *httptest.Server, version string, pkg []byte) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set(httpx.HeaderContentType, mw.ContentType())
+	req.Header.Set(xhttp.HeaderContentType, mw.ContentType())
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatalf("put release: %v", err)
@@ -323,13 +323,13 @@ func TestDownloadArchive(t *testing.T) {
 	if !bytes.Equal(data, pkg) {
 		t.Errorf("body has %d bytes, want the %d bytes of the package", len(data), len(pkg))
 	}
-	if got := resp.Header.Get(httpx.HeaderContentLength); got != strconv.Itoa(len(pkg)) {
+	if got := resp.Header.Get(xhttp.HeaderContentLength); got != strconv.Itoa(len(pkg)) {
 		t.Errorf("Content-Length = %q, want %q", got, strconv.Itoa(len(pkg)))
 	}
-	if got := resp.Header.Get(httpx.HeaderContentType); got != registry.MediaTypeArchive.String() {
+	if got := resp.Header.Get(xhttp.HeaderContentType); got != registry.MediaTypeArchive.String() {
 		t.Errorf("Content-Type = %q, want %q", got, registry.MediaTypeArchive.String())
 	}
-	_, params, err := mime.ParseMediaType(resp.Header.Get(httpx.HeaderContentDisposition))
+	_, params, err := mime.ParseMediaType(resp.Header.Get(xhttp.HeaderContentDisposition))
 	if err != nil {
 		t.Fatal(err)
 	}

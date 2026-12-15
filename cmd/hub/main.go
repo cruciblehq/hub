@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xhttp"
+	"github.com/cruciblehq/crux/xos"
 	"github.com/cruciblehq/hub/server"
 	"github.com/cruciblehq/hub/store"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
-	"github.com/cruciblehq/utils-go/httpx"
 	_ "modernc.org/sqlite" // Registers the "sqlite" driver that openDB opens the database with.
 )
 
@@ -132,7 +132,7 @@ func run(logger *slog.Logger, srv *http.Server, limit int64) error {
 		"archives", archiveRoot(),
 		"max_archive_size", limit,
 	)
-	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
+	if err := xhttp.Serve(ctx, srv, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot serve the registry API").
 			Detail("address", srv.Addr).
@@ -166,7 +166,7 @@ func closeDB(logger *slog.Logger, db *sql.DB) {
 // Creates the archive directory and the registry store on db.
 func openStore(logger *slog.Logger, db *sql.DB) (*store.SQLStore, error) {
 	root := archiveRoot()
-	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(root, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description("cannot create the archive directory").
 			Reason("%s could not be created", root).

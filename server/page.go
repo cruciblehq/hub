@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
 )
 
 // Reads the page a list request selects from its query parameters.

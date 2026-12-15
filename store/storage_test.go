@@ -10,7 +10,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func newStoreForTest(t *testing.T) (*SQLStore, *sql.DB, context.Context) {

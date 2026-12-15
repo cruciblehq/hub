@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Lists one page of namespaces.
@@ -22,7 +22,7 @@ func (h *Handler) listNamespaces(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeNamespaceList, registry.BodyFormat, http.StatusOK, list)
+	xhttp.Write(w, registry.MediaTypeNamespaceList, registry.BodyFormat, http.StatusOK, list)
 }
 
 // Creates the namespace the path names.
@@ -33,7 +33,7 @@ func (h *Handler) listNamespaces(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) createNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	var info registry.NamespaceInfo
-	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceInfo, registry.BodyFormat, &info); err != nil {
+	if err := xhttp.DecodeRequest(r, registry.MediaTypeNamespaceInfo, registry.BodyFormat, &info); err != nil {
 		h.fail(w, r, badRequest(err))
 		return
 	}
@@ -44,8 +44,8 @@ func (h *Handler) createNamespace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set(httpx.HeaderLocation, registry.NamespacePath(ns.Name))
-	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusCreated, ns)
+	w.Header().Set(xhttp.HeaderLocation, registry.NamespacePath(ns.Name))
+	xhttp.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusCreated, ns)
 }
 
 // Retrieves namespace metadata.
@@ -59,7 +59,7 @@ func (h *Handler) readNamespace(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
+	xhttp.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
 }
 
 // Changes the description of a namespace.
@@ -69,7 +69,7 @@ func (h *Handler) readNamespace(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	var update registry.NamespaceUpdate
-	if err := httpx.DecodeRequest(r, registry.MediaTypeNamespaceUpdate, registry.BodyFormat, &update); err != nil {
+	if err := xhttp.DecodeRequest(r, registry.MediaTypeNamespaceUpdate, registry.BodyFormat, &update); err != nil {
 		h.fail(w, r, badRequest(err))
 		return
 	}
@@ -79,7 +79,7 @@ func (h *Handler) updateNamespace(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
+	xhttp.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
 }
 
 // Permanently removes a namespace.

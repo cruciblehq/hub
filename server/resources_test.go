@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func newNamespaceClient(t *testing.T) *registry.Client {

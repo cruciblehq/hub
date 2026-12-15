@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func TestParsePage_NoParameters(t *testing.T) {

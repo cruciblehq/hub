@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/registry"
 )
 
 func TestCreateNamespace(t *testing.T) {
