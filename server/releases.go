@@ -13,7 +13,7 @@ import (
 	"github.com/cruciblehq/crux/xhttp"
 )
 
-// Lists one page of the releases of a resource.
+// Lists one page of a resource's releases.
 //
 // The cursor and limit query parameters select the page. Releases are ordered
 // by creation time, then by version. A page that is not valid fails with a
@@ -88,7 +88,7 @@ func (h *Handler) removeRelease(w http.ResponseWriter, r *http.Request) {
 // created private, with the archive as its one build. Answers 201 with the
 // release and its path in the Location header. Fails if the resource has a
 // release with this version, even with the same archive. A body larger than
-// the archive size limit of the handler fails with 413 and
+// the handler's archive size limit fails with 413 and
 // [registry.ErrorCodeArchiveTooLarge]. A failed creation stores nothing.
 func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
@@ -129,7 +129,7 @@ func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
 	xhttp.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusCreated, rel)
 }
 
-// Downloads the archive of a release.
+// Downloads a release's archive.
 //
 // Streams the compressed archive of the release at the specified version,
 // with its size and a file name for the download. Returns an error if the

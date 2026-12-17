@@ -62,7 +62,7 @@ func (h *Handler) readNamespace(w http.ResponseWriter, r *http.Request) {
 	xhttp.Write(w, registry.MediaTypeNamespace, registry.BodyFormat, http.StatusOK, ns)
 }
 
-// Changes the description of a namespace.
+// Changes a namespace's description.
 //
 // The name cannot change. Updating does not affect contained resources or their
 // timestamps. Returns an error if the namespace does not exist.

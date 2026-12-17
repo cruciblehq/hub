@@ -65,8 +65,9 @@ func getNamespace(ctx context.Context, q queryer, name string) (*registry.Namesp
 
 // Executes an UPDATE statement for a namespace's description.
 //
-// Returns the updated namespace on success, sql.ErrNoRows if the namespace does
-// not exist, or the raw database error on failure without any translation or logging.
+// Returns the updated namespace on success, sql.ErrNoRows if the namespace
+// does not exist, or the raw database error on failure without any translation
+// or logging.
 func updateNamespace(ctx context.Context, q queryer, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
 	now := time.Now().Unix()
 
@@ -132,8 +133,7 @@ func getResource(ctx context.Context, q queryer, namespace, resource string) (*r
 
 // Reads a resource from a row of a resource query.
 //
-// scan is the Scan method of the row. The columns are those of
-// sql/resources/get.sql.
+// scan is the row's Scan method. The columns are those of sql/resources/get.sql.
 func scanResource(scan func(dest ...any) error) (registry.Resource, error) {
 	var res registry.Resource
 	var latestVersion sql.NullString
@@ -149,7 +149,8 @@ func scanResource(scan func(dest ...any) error) (registry.Resource, error) {
 // Executes an UPDATE statement for a resource's description.
 //
 // Returns the updated resource on success, sql.ErrNoRows if the resource does
-// not exist, or the raw database error on failure without any translation or logging.
+// not exist, or the raw database error on failure without any translation or
+// logging.
 func updateResource(ctx context.Context, q queryer, namespace, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
 	now := time.Now().Unix()
 
@@ -221,7 +222,7 @@ func getArchivePath(ctx context.Context, q queryer, namespace, resource, version
 
 // Executes an UPDATE statement that makes a release public.
 //
-// Also sets the resource's latest version to the version of this release when
+// Also sets the resource's latest version to this release's version when
 // it is higher than the current one. Run it in a transaction so both changes
 // are written together. Public releases are never removed, so the latest
 // version only ever increases. Returns sql.ErrNoRows if the release does not
@@ -305,7 +306,7 @@ func listResources(ctx context.Context, q queryer, namespace, after string, limi
 	return resources, rows.Err()
 }
 
-// Queries a page of the releases of a resource from the database.
+// Queries a page of a resource's releases from the database.
 //
 // Returns at most limit releases that come after the key after, ordered by
 // creation time, then by version. Returns the raw database error on failure
@@ -331,7 +332,7 @@ func listReleases(ctx context.Context, q queryer, namespace, resource string, af
 	return releases, rows.Err()
 }
 
-// Queries the versions of the public releases of a resource from the database.
+// Queries the versions of a resource's public releases from the database.
 //
 // Returns the raw database error on failure without any translation or logging.
 func listPublicVersions(ctx context.Context, q queryer, namespace, resource string) ([]string, error) {

@@ -13,7 +13,7 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-// Most bytes the manifest of a package may have.
+// Most bytes a package's manifest may have.
 const maxManifestSize = 1 << 20
 
 const errMsgPackageManifestInvalid = "the package manifest is not valid because %s"
@@ -52,7 +52,7 @@ func checkPackage(pkg io.Reader, namespace, resource, typ, version string) error
 	return nil
 }
 
-// Reads the manifest at the root of pkg, a Zstandard tar, and checks that it
+// Reads the manifest at pkg's root, a Zstandard tar, and checks that it
 // is valid. Fails with [registry.ErrorCodeBadRequest] otherwise.
 func readPackageManifest(pkg io.Reader) (*manifest.Manifest, error) {
 	data, err := archive.ReadFile(pkg, archive.Zstd, manifest.ManifestFile, maxManifestSize)

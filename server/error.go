@@ -17,9 +17,9 @@ const (
 // gives it, and logs it.
 //
 // The status follows the code (see [registry.ErrorCode.HTTPStatus]). A refusal
-// is the fault of the client, so it is logged at info level. Any other failure
+// is the client's fault, so it is logged at info level. Any other failure
 // is a failure of the hub, logged at error level for whoever runs it. The
-// answer and both records carry the identifier of the request.
+// answer and both records carry the request's identifier.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	e := h.answer(err)
 	e.RequestID = xhttp.RequestID(r.Context())
@@ -44,7 +44,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 // refusal of the request, and the client gets it as it is. Any other error is
 // a failure of the hub, whose reason goes to the client only when an error of
 // the chain is marked public ([crex.PublicReason]), since the client can do
-// nothing about the state of the hub. A plain message stands in for it
+// nothing about the hub's state. A plain message stands in for it
 // otherwise.
 func (h *Handler) answer(err error) registry.Error {
 	var regErr *registry.Error
@@ -74,7 +74,7 @@ func badRequest(err error) *registry.Error {
 
 // Logs err, a failure of the hub while it serves r, for whoever runs the hub.
 //
-// The record names the method, the path, and the identifier of r.
+// The record names the method, the path, and r's identifier.
 func (h *Handler) logFailure(r *http.Request, err error) {
 	crex.LogError(h.logger, err,
 		"method", r.Method,

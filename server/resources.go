@@ -66,7 +66,7 @@ func (h *Handler) readResource(w http.ResponseWriter, r *http.Request) {
 	xhttp.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
 }
 
-// Changes the description of a resource.
+// Changes a resource's description.
 //
 // The name and type cannot change. Returns an error if the namespace or
 // resource does not exist.

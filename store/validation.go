@@ -37,9 +37,8 @@ func checkResource(namespace, resource string) error {
 
 // Checks the namespace, resource, and version a store method takes.
 //
-// Returns the canonical form of version, which is the key of the release.
-// Fails with [registry.ErrorCodeBadRequest] when a name or the version is not
-// valid.
+// Returns version's canonical form, which is the release's key. Fails with
+// [registry.ErrorCodeBadRequest] when a name or the version is not valid.
 func checkRelease(namespace, resource, version string) (string, error) {
 	if err := checkResource(namespace, resource); err != nil {
 		return "", err

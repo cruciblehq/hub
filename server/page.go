@@ -10,7 +10,7 @@ import (
 
 // Reads the page a list request selects from its query parameters.
 //
-// Missing parameters leave their fields zero. Fails with an error wrapping
+// Missing parameters leave their fields zero. Fails with
 // [registry.ErrInvalidPage] if the limit is not a number or the page is not
 // valid.
 func parsePage(r *http.Request) (registry.Page, error) {

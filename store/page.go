@@ -17,7 +17,7 @@ const errMsgInvalidCursor = "page cursor was not issued by this registry"
 // The zero value comes before every release.
 type releaseKey struct {
 	CreatedAt int64  `codec:"created_at"` // When the release was created.
-	Version   string `codec:"version"`    // Version of the release.
+	Version   string `codec:"version"`    // The release's version.
 }
 
 // Returns the most items in a page.
@@ -43,7 +43,7 @@ func checkPage(page registry.Page) error {
 	return nil
 }
 
-// Encodes the name of the last item in a page as the cursor of the next page.
+// Encodes the name of the last item in a page as the next page's cursor.
 //
 // The cursor is the name in unpadded base64url.
 func encodeNameCursor(name string) string {
@@ -77,7 +77,7 @@ func decodeNameCursor(cursor string, validate func(string) error) (string, error
 	return name, nil
 }
 
-// Encodes the key of the last release in a page as the cursor of the next page.
+// Encodes the key of the last release in a page as the next page's cursor.
 //
 // The cursor is the key as JSON in unpadded base64url.
 func encodeReleaseCursor(rel registry.Release) string {

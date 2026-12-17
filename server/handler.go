@@ -74,7 +74,7 @@ func NewHandler(reg registry.Registry, logger *slog.Logger, maxArchiveSize int64
 
 // Serves HTTP requests by routing them to the appropriate handler methods.
 //
-// Every request gets an identifier, and a panic of a handler becomes a failure
+// Every request gets an identifier, and a handler's panic becomes a failure
 // of the hub. Requests without a valid credential are refused before routing.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	xhttp.WithRequestID(xhttp.Recover(http.HandlerFunc(h.route), h.fail)).ServeHTTP(w, r)

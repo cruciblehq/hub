@@ -79,7 +79,7 @@ func maxArchiveSize() (int64, error) {
 	return n, nil
 }
 
-// Returns the logger of the hub, which writes JSON records.
+// Returns the hub's logger, which writes JSON records.
 func logger() *slog.Logger {
 	return slog.New(crex.NewHandler(slog.LevelInfo).SetFormatter(&crex.JSONFormatter{Verbose: true}))
 }
