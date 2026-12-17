@@ -39,14 +39,13 @@ const (
 
 // Implements the [registry.Registry] interface using SQL databases.
 //
-// Provides persistent storage of namespaces, resources, releases, and
-// archives. Supports any SQL database with a compatible driver (SQLite,
-// PostgreSQL, MySQL, etc.). The store holds no lock. Each change whose checks
-// must hold until it is written runs in one database transaction, and the
-// database keeps concurrent transactions apart. On SQLite, writes are
-// serialized by the database. The store does not own the database connection.
-// The caller is responsible for connection lifecycle management, including
-// calling Close() on the *sql.DB.
+// Provides persistent storage of namespaces, resources, releases, and archives.
+// Supports any SQL database with a compatible driver (SQLite, PostgreSQL, MySQL,
+// etc.). The store holds no lock. Each change whose checks must hold until it
+// is written runs in one database transaction, and the database keeps concurrent
+// transactions apart. On SQLite, writes are serialized by the database. The
+// store does not own the database connection. The caller is responsible for
+// connection lifecycle management, including calling Close() on the *sql.DB.
 type SQLStore struct {
 	db          *sql.DB      // Database connection.
 	logger      *slog.Logger // Receives the failures the store cannot return.
@@ -80,7 +79,7 @@ func New(ctx context.Context, db *sql.DB, archiveRoot string, logger *slog.Logge
 		archiveRoot: archiveRoot,
 	}
 
-	if err := s.cleanupOrphanArchiveFiles(ctx); err != nil {
+	if err := s.pruneArchiveFiles(ctx); err != nil {
 		s.logFailure("cannot remove orphan archive files", recoveryOrphans, err)
 	}
 
@@ -127,7 +126,7 @@ func (s *SQLStore) ReadNamespace(ctx context.Context, namespace string) (*regist
 	return ns, nil
 }
 
-// Changes the description of a namespace.
+// Changes a namespace's description.
 func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
 	if err := checkNamespace(namespace); err != nil {
 		return nil, err
@@ -149,11 +148,10 @@ func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, update
 
 // Permanently removes a namespace.
 //
-// The check for resources and the removal run in one transaction, so a
-// resource created at the same time cannot be left without its namespace. A
-// namespace that has resources fails with
-// [registry.ErrorCodeNamespaceNotEmpty], and a missing namespace with
-// [registry.ErrorCodeNotFound].
+// The check for resources and the removal run in one transaction, so a resource
+// created at the same time cannot be left without its namespace. A namespace
+// that has resources fails with [registry.ErrorCodeNamespaceNotEmpty], and a
+// missing namespace with [registry.ErrorCodeNotFound].
 func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error {
 	if err := checkNamespace(namespace); err != nil {
 		return err
@@ -190,8 +188,7 @@ func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error 
 
 // Returns one page of namespaces, ordered by name.
 //
-// The cursor of the next page encodes the name of the last namespace in this
-// page.
+// The next page's cursor encodes the name of the last namespace in this page.
 func (s *SQLStore) ListNamespaces(ctx context.Context, page registry.Page) (*registry.NamespaceList, error) {
 	if err := checkPage(page); err != nil {
 		return nil, err
@@ -282,7 +279,7 @@ func (s *SQLStore) ReadResource(ctx context.Context, namespace, resource string)
 	return res, nil
 }
 
-// Changes the description of a resource.
+// Changes a resource's description.
 func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
 	if err := checkResource(namespace, resource); err != nil {
 		return nil, err
@@ -343,8 +340,8 @@ func (s *SQLStore) RemoveResource(ctx context.Context, namespace, resource strin
 
 // Returns one page of the resources in a namespace, ordered by name.
 //
-// The cursor of the next page encodes the name of the last resource in this
-// page. A missing namespace fails with [registry.ErrorCodeNotFound].
+// The next page's cursor encodes the name of the last resource in this page.
+// A missing namespace fails with [registry.ErrorCodeNotFound].
 func (s *SQLStore) ListResources(ctx context.Context, namespace string, page registry.Page) (*registry.ResourceList, error) {
 	if err := checkNamespace(namespace); err != nil {
 		return nil, err
@@ -398,12 +395,17 @@ func (s *SQLStore) ReadRelease(ctx context.Context, namespace, resource, version
 	return rel, nil
 }
 
-// Makes a private release public.
+// Makes a private release public, and returns it.
 //
-// The checks and the change run in one transaction, which also updates the
-// latest version of the resource. An already public release fails with
-// [registry.ErrorCodeReleasePublic]. The release must pass
-// [SQLStore.checkCanBePublic].
+// version may be in any form [reference.ParseVersion] accepts; the release is
+// found by its canonical form. The release becomes the resource's latest
+// version when it is higher than the current one. The checks and the change
+// run in one transaction. Fails with [registry.ErrorCodeBadRequest] when a
+// name or the version is not valid or the version is a prerelease,
+// [registry.ErrorCodeNotFound] when there is no such release,
+// [registry.ErrorCodeReleasePublic] when it is already public, and
+// [registry.ErrorCodeReleaseSuperseded] when a public release with the same
+// major and minor has a higher version.
 func (s *SQLStore) MakeReleasePublic(ctx context.Context, namespace, resource, version string) (*registry.Release, error) {
 	version, err := checkRelease(namespace, resource, version)
 	if err != nil {
@@ -439,7 +441,7 @@ func (s *SQLStore) MakeReleasePublic(ctx context.Context, namespace, resource, v
 
 // Checks that a private release can be made public.
 //
-// The version of the release must not be a prerelease, and must pass
+// The release's version must not be a prerelease, and must pass
 // [SQLStore.checkReleaseLine] on q.
 func (s *SQLStore) checkCanBePublic(ctx context.Context, q queryer, rel *registry.Release) error {
 	parsed, err := reference.ParseVersion(rel.Version)
@@ -528,10 +530,10 @@ func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, versi
 	return nil
 }
 
-// Returns one page of the releases of a resource, ordered by creation time,
+// Returns one page of a resource's releases, ordered by creation time,
 // then by version.
 //
-// The cursor of the next page encodes the creation time and version of the
+// The next page's cursor encodes the creation time and version of the
 // last release in this page. A missing namespace or resource fails with
 // [registry.ErrorCodeNotFound].
 func (s *SQLStore) ListReleases(ctx context.Context, namespace, resource string, page registry.Page) (*registry.ReleaseList, error) {
@@ -743,7 +745,7 @@ func (s *SQLStore) checkResourceExists(ctx context.Context, namespace, resource 
 	return err
 }
 
-// Returns a reader for the archive of a release.
+// Returns a reader for a release's archive.
 //
 // version may be any form [reference.ParseVersion] accepts. The release is
 // found by the canonical form.

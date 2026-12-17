@@ -39,7 +39,7 @@ func (s *SQLStore) archiveFinalPath(namespace, resource, version, digest string)
 //
 // Returns the temporary file, the digest, and the size in bytes. The caller
 // must commit the file with [SQLStore.moveArchiveFile] or abort it. Fails with
-// an error wrapping [ErrReceiveArchive] and the cause when the copy fails, so
+// [ErrReceiveArchive] and the cause when the copy fails, so
 // the caller can tell a failed read of archiveReader apart.
 func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *xos.AtomicFile, digest string, size int64, err error) {
 	tmp, err = xos.CreateAtomic(s.archiveRoot, xos.DefaultFileMode)
@@ -92,7 +92,7 @@ func (s *SQLStore) removeArchiveFileAndParents(path string) error {
 //
 // This is run on startup to recover space from stale files left by older
 // server versions or interrupted operations.
-func (s *SQLStore) cleanupOrphanArchiveFiles(ctx context.Context) error {
+func (s *SQLStore) pruneArchiveFiles(ctx context.Context) error {
 	if err := os.MkdirAll(s.archiveRoot, xos.DefaultDirMode); err != nil {
 		return err
 	}

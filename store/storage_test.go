@@ -103,11 +103,11 @@ func TestStartupCleanupRemovesOrphanArchiveFiles(t *testing.T) {
 		t.Fatalf("raw remove release: %v", err)
 	}
 
-	fresh, err := New(ctx, db, s.archiveRoot, nil)
+	reopened, err := New(ctx, db, s.archiveRoot, nil)
 	if err != nil {
 		t.Fatalf("reopen store: %v", err)
 	}
-	_ = fresh
+	_ = reopened
 
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("expected orphan archive to be removed on startup, stat err=%v", err)
