@@ -45,7 +45,7 @@ func newStoreForTest(t *testing.T) (*SQLStore, *sql.DB, context.Context) {
 func TestCreateReleaseKeepsFirstBuild(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machinePackage(t, "0.1.0")); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machineBundle(t, "0.1.0")); err != nil {
 		t.Fatalf("first create: %v", err)
 	}
 	first, err := getArchivePath(ctx, s.db, "crucible", "machine-default", "0.1.0")
@@ -71,7 +71,7 @@ func TestCreateReleaseKeepsFirstBuild(t *testing.T) {
 func TestRemoveReleaseRemovesArchiveFile(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machinePackage(t, "0.1.0")); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machineBundle(t, "0.1.0")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	path, err := getArchivePath(ctx, s.db, "crucible", "machine-default", "0.1.0")
@@ -91,7 +91,7 @@ func TestRemoveReleaseRemovesArchiveFile(t *testing.T) {
 func TestStartupCleanupRemovesOrphanArchiveFiles(t *testing.T) {
 	s, db, ctx := newStoreForTest(t)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machinePackage(t, "0.1.0")); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machineBundle(t, "0.1.0")); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	path, err := getArchivePath(ctx, s.db, "crucible", "machine-default", "0.1.0")

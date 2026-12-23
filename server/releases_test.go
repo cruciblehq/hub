@@ -21,7 +21,7 @@ import (
 	"github.com/cruciblehq/crux/xhttp"
 )
 
-func buildPackage(t *testing.T, version string) []byte {
+func buildBundle(t *testing.T, version string) []byte {
 	t.Helper()
 	var data bytes.Buffer
 	err := manifest.Encode(&data, &manifest.Manifest{
@@ -41,11 +41,11 @@ func buildPackage(t *testing.T, version string) []byte {
 	if err := os.WriteFile(filepath.Join(dir, manifest.ManifestFile), data.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var pkg bytes.Buffer
-	if err := archive.Write(&pkg, dir, "", archive.Zstd); err != nil {
+	var out bytes.Buffer
+	if err := archive.Write(&out, dir, "", archive.Zstd); err != nil {
 		t.Fatalf("write archive: %v", err)
 	}
-	return pkg.Bytes()
+	return out.Bytes()
 }
 
 func newResourceServer(t *testing.T, maxArchiveSize int64) (*httptest.Server, *registry.Client) {
@@ -63,18 +63,18 @@ func newResourceServer(t *testing.T, maxArchiveSize int64) (*httptest.Server, *r
 
 func createRelease(t *testing.T, client *registry.Client, version string) *registry.Release {
 	t.Helper()
-	rel, err := client.CreateRelease(context.Background(), "crucible", "machine-default", version, registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, version)))
+	rel, err := client.CreateRelease(context.Background(), "crucible", "machine-default", version, registry.ReleaseInfo{}, bytes.NewReader(buildBundle(t, version)))
 	if err != nil {
 		t.Fatalf("create release %s: %v", version, err)
 	}
 	return rel
 }
 
-func putRelease(t *testing.T, srv *httptest.Server, version string, pkg []byte) *http.Response {
+func putRelease(t *testing.T, srv *httptest.Server, version string, data []byte) *http.Response {
 	t.Helper()
 	var body bytes.Buffer
 	mw := xhttp.NewMultipartWriter(&body, registry.MediaTypeReleaseInfo, registry.BodyFormat)
-	if err := mw.Write(registry.ReleaseInfo{}, registry.MediaTypeArchive, bytes.NewReader(pkg)); err != nil {
+	if err := mw.Write(registry.ReleaseInfo{}, registry.MediaTypeArchive, bytes.NewReader(data)); err != nil {
 		t.Fatalf("write multipart body: %v", err)
 	}
 	url := fmt.Sprintf("%s%s", srv.URL, registry.ReleasePath("crucible", "machine-default", version))
@@ -93,9 +93,9 @@ func putRelease(t *testing.T, srv *httptest.Server, version string, pkg []byte) 
 
 func TestCreateRelease(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
-	pkg := buildPackage(t, "1.0.0")
+	uploaded := buildBundle(t, "1.0.0")
 
-	rel, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(pkg))
+	rel, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded))
 	if err != nil {
 		t.Fatalf("CreateRelease() = %v", err)
 	}
@@ -105,8 +105,8 @@ func TestCreateRelease(t *testing.T) {
 	if rel.Public {
 		t.Error("Public = true, want false")
 	}
-	if rel.Size != int64(len(pkg)) {
-		t.Errorf("Size = %d, want %d", rel.Size, len(pkg))
+	if rel.Size != int64(len(uploaded)) {
+		t.Errorf("Size = %d, want %d", rel.Size, len(uploaded))
 	}
 }
 
@@ -114,7 +114,7 @@ func TestCreateRelease_CanonicalVersion(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 	ctx := context.Background()
 
-	rel, err := client.CreateRelease(ctx, "crucible", "machine-default", "v1.2.3+a", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "1.2.3")))
+	rel, err := client.CreateRelease(ctx, "crucible", "machine-default", "v1.2.3+a", registry.ReleaseInfo{}, bytes.NewReader(buildBundle(t, "1.2.3")))
 	if err != nil {
 		t.Fatalf("CreateRelease() = %v", err)
 	}
@@ -135,11 +135,11 @@ func TestCreateRelease_Exists(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 	createRelease(t, client, "1.0.0")
 
-	_, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "1.0.0")))
+	_, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(buildBundle(t, "1.0.0")))
 	assertCode(t, err, registry.ErrorCodeReleaseExists)
 }
 
-func TestCreateRelease_BadPackage(t *testing.T) {
+func TestCreateRelease_BadBundle(t *testing.T) {
 	srv, _ := newResourceServer(t, testMaxArchiveSize)
 
 	resp := putRelease(t, srv, "1.0.0", []byte("not an archive"))
@@ -152,17 +152,17 @@ func TestCreateRelease_BadPackage(t *testing.T) {
 	}
 }
 
-func TestCreateRelease_PackageVersionMismatch(t *testing.T) {
+func TestCreateRelease_BundleVersionMismatch(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 
-	_, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "2.0.0")))
+	_, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(buildBundle(t, "2.0.0")))
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
 func TestCreateRelease_BodyTooLarge(t *testing.T) {
 	srv, _ := newResourceServer(t, 64)
 
-	resp := putRelease(t, srv, "1.0.0", buildPackage(t, "1.0.0"))
+	resp := putRelease(t, srv, "1.0.0", buildBundle(t, "1.0.0"))
 
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusRequestEntityTooLarge)
@@ -179,12 +179,12 @@ func TestCreateRelease_BodyTooLarge(t *testing.T) {
 func TestCreateRelease_ArchivePartTooLarge(t *testing.T) {
 	// The message part fits in the limit, so the store hits it while copying the archive.
 	srv, _ := newResourceServer(t, 10_000)
-	pkg := make([]byte, 20_000)
-	if _, err := rand.Read(pkg); err != nil {
+	data := make([]byte, 20_000)
+	if _, err := rand.Read(data); err != nil {
 		t.Fatal(err)
 	}
 
-	resp := putRelease(t, srv, "1.0.0", pkg)
+	resp := putRelease(t, srv, "1.0.0", data)
 
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusRequestEntityTooLarge)
@@ -305,8 +305,8 @@ func TestRemoveRelease_Public(t *testing.T) {
 
 func TestDownloadArchive(t *testing.T) {
 	srv, client := newResourceServer(t, testMaxArchiveSize)
-	pkg := buildPackage(t, "1.0.0")
-	if _, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(pkg)); err != nil {
+	uploaded := buildBundle(t, "1.0.0")
+	if _, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -320,11 +320,11 @@ func TestDownloadArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !bytes.Equal(data, pkg) {
-		t.Errorf("body has %d bytes, want the %d bytes of the package", len(data), len(pkg))
+	if !bytes.Equal(data, uploaded) {
+		t.Errorf("body has %d bytes, want the %d bytes of the bundle", len(data), len(uploaded))
 	}
-	if got := resp.Header.Get(xhttp.HeaderContentLength); got != strconv.Itoa(len(pkg)) {
-		t.Errorf("Content-Length = %q, want %q", got, strconv.Itoa(len(pkg)))
+	if got := resp.Header.Get(xhttp.HeaderContentLength); got != strconv.Itoa(len(uploaded)) {
+		t.Errorf("Content-Length = %q, want %q", got, strconv.Itoa(len(uploaded)))
 	}
 	if got := resp.Header.Get(xhttp.HeaderContentType); got != registry.MediaTypeArchive.String() {
 		t.Errorf("Content-Type = %q, want %q", got, registry.MediaTypeArchive.String())

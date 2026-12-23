@@ -39,8 +39,8 @@ The paths and media types are defined in `spec/registry`.
   be deleted.
 - `GET .../resources/{resource}/releases` lists the releases of a resource.
 - `PUT .../releases/{version}` creates a private release. The body is
-  `multipart/related`: the release info message, then the package archive.
-  The archive must hold a `crucible.yaml` that names this resource, type, and
+  `multipart/related`: the release info message, then the bundle.
+  The bundle must hold a `crucible.yaml` that names this resource, type, and
   version. The version is stored in its canonical form, so `v1.2.3+a` becomes
   `1.2.3`.
 - `GET` and `DELETE .../releases/{version}` read and delete a release. A
