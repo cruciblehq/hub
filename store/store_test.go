@@ -24,14 +24,14 @@ func assertCode(t *testing.T, err error, want registry.ErrorCode) {
 	}
 }
 
-func machinePackage(t *testing.T, version string) *bytes.Reader {
+func machineBundle(t *testing.T, version string) *bytes.Reader {
 	t.Helper()
-	return bytes.NewReader(buildPackage(t, "crucible/machine-default", manifest.TypeMachine, version))
+	return bytes.NewReader(buildBundle(t, "crucible/machine-default", manifest.TypeMachine, version))
 }
 
 func otherMachineBuild(t *testing.T, version string) *bytes.Reader {
 	t.Helper()
-	return bytes.NewReader(encodePackage(t, &manifest.Manifest{
+	return bytes.NewReader(encodeBundle(t, &manifest.Manifest{
 		Resource: manifest.Resource{
 			Type:        manifest.TypeMachine,
 			Name:        "crucible/machine-default",
@@ -64,7 +64,7 @@ func archiveFiles(t *testing.T, s *SQLStore) []string {
 
 func pushRelease(t *testing.T, s *SQLStore, ctx context.Context, version string, public bool) {
 	t.Helper()
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", version, registry.ReleaseInfo{}, machinePackage(t, version)); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", version, registry.ReleaseInfo{}, machineBundle(t, version)); err != nil {
 		t.Fatalf("create %s: %v", version, err)
 	}
 	if !public {
@@ -121,12 +121,12 @@ func TestCreateReleaseRefusesAnotherBuild(t *testing.T) {
 
 func TestCreateReleaseRefusesSameBuildAgain(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	pkg := buildPackage(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg)); err != nil {
+	uploaded := buildBundle(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded))
 	assertCode(t, err, registry.ErrorCodeReleaseExists)
 }
 
@@ -141,7 +141,7 @@ func TestCreateReleaseRefusesPublicRelease(t *testing.T) {
 func TestCreateReleaseCanonicalVersion(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "v1.2.3+a", registry.ReleaseInfo{}, machinePackage(t, "1.2.3"))
+	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "v1.2.3+a", registry.ReleaseInfo{}, machineBundle(t, "1.2.3"))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -169,15 +169,15 @@ func TestCreateReleaseBuildMetadataIsSameVersion(t *testing.T) {
 func TestCreateReleaseInvalidVersion(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "not a version", registry.ReleaseInfo{}, machinePackage(t, "1.2.3"))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "not a version", registry.ReleaseInfo{}, machineBundle(t, "1.2.3"))
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
-func TestCreateReleaseBadPackageRecordsNothing(t *testing.T) {
+func TestCreateReleaseBadBundleRecordsNothing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	pkg := buildPackage(t, "crucible/other", manifest.TypeMachine, "1.2.3")
+	uploaded := buildBundle(t, "crucible/other", manifest.TypeMachine, "1.2.3")
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3", registry.ReleaseInfo{}, bytes.NewReader(pkg))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3", registry.ReleaseInfo{}, bytes.NewReader(uploaded))
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 
 	_, err = s.ReadRelease(ctx, "crucible", "machine-default", "1.2.3")
@@ -187,26 +187,26 @@ func TestCreateReleaseBadPackageRecordsNothing(t *testing.T) {
 	}
 }
 
-func TestCreateReleasePackageOfOtherVersion(t *testing.T) {
+func TestCreateReleaseBundleOfOtherVersion(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3", registry.ReleaseInfo{}, machinePackage(t, "1.2.4"))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "1.2.3", registry.ReleaseInfo{}, machineBundle(t, "1.2.4"))
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
 func TestCreateReleaseCreatesPrivateRelease(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	pkg := buildPackage(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
+	uploaded := buildBundle(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
 
-	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg))
+	rel, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	if rel.Public {
 		t.Error("Public = true, want false")
 	}
-	if rel.Size != int64(len(pkg)) {
-		t.Errorf("Size = %d, want %d", rel.Size, len(pkg))
+	if rel.Size != int64(len(uploaded)) {
+		t.Errorf("Size = %d, want %d", rel.Size, len(uploaded))
 	}
 	if err := rel.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
@@ -216,7 +216,7 @@ func TestCreateReleaseCreatesPrivateRelease(t *testing.T) {
 func TestCreateReleaseMissingResource(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	_, err := s.CreateRelease(ctx, "crucible", "missing", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(buildPackage(t, "crucible/missing", manifest.TypeMachine, "0.2.0")))
+	_, err := s.CreateRelease(ctx, "crucible", "missing", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(buildBundle(t, "crucible/missing", manifest.TypeMachine, "0.2.0")))
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
@@ -241,7 +241,7 @@ func TestCreateReleaseBelowPublicOnSameLine(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.3", true)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, machinePackage(t, "0.2.1"))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, machineBundle(t, "0.2.1"))
 	assertCode(t, err, registry.ErrorCodeReleaseSuperseded)
 }
 
@@ -249,7 +249,7 @@ func TestCreateReleasePrereleaseBelowPublic(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", true)
 
-	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0-dev.1", registry.ReleaseInfo{}, machinePackage(t, "0.2.0-dev.1"))
+	_, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0-dev.1", registry.ReleaseInfo{}, machineBundle(t, "0.2.0-dev.1"))
 	assertCode(t, err, registry.ErrorCodeReleaseSuperseded)
 }
 
@@ -257,7 +257,7 @@ func TestCreateReleaseOnOlderLine(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "1.0.0", true)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.9.4", registry.ReleaseInfo{}, machinePackage(t, "0.9.4")); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.9.4", registry.ReleaseInfo{}, machineBundle(t, "0.9.4")); err != nil {
 		t.Fatalf("create 0.9.4: %v", err)
 	}
 }
@@ -266,7 +266,7 @@ func TestCreateReleaseBelowPrivateRelease(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.3", false)
 
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, machinePackage(t, "0.2.1")); err != nil {
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.1", registry.ReleaseInfo{}, machineBundle(t, "0.2.1")); err != nil {
 		t.Fatalf("create 0.2.1: %v", err)
 	}
 }
@@ -352,8 +352,8 @@ func TestRemoveReleaseMissingResource(t *testing.T) {
 
 func TestDownloadArchive(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	pkg := buildPackage(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
-	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(pkg)); err != nil {
+	uploaded := buildBundle(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
+	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -366,8 +366,8 @@ func TestDownloadArchive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if !bytes.Equal(data, pkg) {
-		t.Errorf("archive has %d bytes, want the %d bytes uploaded", len(data), len(pkg))
+	if !bytes.Equal(data, uploaded) {
+		t.Errorf("archive has %d bytes, want the %d bytes uploaded", len(data), len(uploaded))
 	}
 }
 

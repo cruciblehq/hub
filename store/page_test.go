@@ -20,10 +20,6 @@ func TestPageLimit_Set(t *testing.T) {
 	}
 }
 
-func TestCheckPage_Invalid(t *testing.T) {
-	assertCode(t, checkPage(registry.Page{Limit: -1}), registry.ErrorCodeBadRequest)
-}
-
 func TestNameCursor_RoundTrip(t *testing.T) {
 	name, err := decodeNameCursor(encodeNameCursor("acme"), reference.ValidateNamespace)
 	if err != nil {

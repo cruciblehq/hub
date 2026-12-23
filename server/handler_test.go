@@ -57,7 +57,7 @@ func newTestServer(t *testing.T, reg registry.Registry, logger *slog.Logger, max
 	t.Cleanup(srv.Close)
 	client, err := registry.NewClient(reference.MustParseRegistry(srv.URL), nil, srv.Client())
 	if err != nil {
-		t.Fatalf("NewClient() = %v", err)
+		t.Fatal(err)
 	}
 	return srv, client
 }

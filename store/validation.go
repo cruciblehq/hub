@@ -1,10 +1,24 @@
 package store
 
 import (
+	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 )
+
+// Checks a body or page a store method takes.
+//
+// Fails with [registry.ErrorCodeBadRequest] when it is not valid.
+func checkBody(body codec.Validatable) error {
+	if err := body.Validate(); err != nil {
+		return &registry.Error{
+			Code:    registry.ErrorCodeBadRequest,
+			Message: crex.Reason(err),
+		}
+	}
+	return nil
+}
 
 // Checks the namespace name a store method takes.
 //

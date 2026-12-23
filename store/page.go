@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 
 	"github.com/cruciblehq/crux/codec"
-	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 )
@@ -28,19 +27,6 @@ func pageLimit(page registry.Page) int {
 		return registry.DefaultPageLimit
 	}
 	return page.Limit
-}
-
-// Checks that a page is valid.
-//
-// Fails with [registry.ErrorCodeBadRequest] if it is not.
-func checkPage(page registry.Page) error {
-	if err := page.Validate(); err != nil {
-		return &registry.Error{
-			Code:    registry.ErrorCodeBadRequest,
-			Message: crex.Reason(err),
-		}
-	}
-	return nil
 }
 
 // Encodes the name of the last item in a page as the next page's cursor.

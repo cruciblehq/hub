@@ -91,6 +91,9 @@ func (s *SQLStore) CreateNamespace(ctx context.Context, namespace string, info r
 	if err := checkNamespace(namespace); err != nil {
 		return nil, err
 	}
+	if err := checkBody(&info); err != nil {
+		return nil, err
+	}
 
 	if ns, err = insertNamespace(ctx, s.db, namespace, info); err != nil {
 		if _, err := getNamespace(ctx, s.db, namespace); err == nil {
@@ -129,6 +132,9 @@ func (s *SQLStore) ReadNamespace(ctx context.Context, namespace string) (*regist
 // Changes a namespace's description.
 func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, update registry.NamespaceUpdate) (*registry.Namespace, error) {
 	if err := checkNamespace(namespace); err != nil {
+		return nil, err
+	}
+	if err := checkBody(&update); err != nil {
 		return nil, err
 	}
 
@@ -190,7 +196,7 @@ func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error 
 //
 // The next page's cursor encodes the name of the last namespace in this page.
 func (s *SQLStore) ListNamespaces(ctx context.Context, page registry.Page) (*registry.NamespaceList, error) {
-	if err := checkPage(page); err != nil {
+	if err := checkBody(page); err != nil {
 		return nil, err
 	}
 	after, err := decodeNameCursor(page.Cursor, reference.ValidateNamespace)
@@ -222,11 +228,8 @@ func (s *SQLStore) CreateResource(ctx context.Context, namespace, resource strin
 	if err := checkResource(namespace, resource); err != nil {
 		return nil, err
 	}
-	if err := reference.ValidateType(info.Type); err != nil {
-		return nil, &registry.Error{
-			Code:    registry.ErrorCodeBadRequest,
-			Message: crex.Reason(err),
-		}
+	if err := checkBody(&info); err != nil {
+		return nil, err
 	}
 
 	res, err := insertResource(ctx, s.db, namespace, resource, info)
@@ -282,6 +285,9 @@ func (s *SQLStore) ReadResource(ctx context.Context, namespace, resource string)
 // Changes a resource's description.
 func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource string, update registry.ResourceUpdate) (*registry.Resource, error) {
 	if err := checkResource(namespace, resource); err != nil {
+		return nil, err
+	}
+	if err := checkBody(&update); err != nil {
 		return nil, err
 	}
 
@@ -346,7 +352,7 @@ func (s *SQLStore) ListResources(ctx context.Context, namespace string, page reg
 	if err := checkNamespace(namespace); err != nil {
 		return nil, err
 	}
-	if err := checkPage(page); err != nil {
+	if err := checkBody(page); err != nil {
 		return nil, err
 	}
 	after, err := decodeNameCursor(page.Cursor, reference.ValidateName)
@@ -540,7 +546,7 @@ func (s *SQLStore) ListReleases(ctx context.Context, namespace, resource string,
 	if err := checkResource(namespace, resource); err != nil {
 		return nil, err
 	}
-	if err := checkPage(page); err != nil {
+	if err := checkBody(page); err != nil {
 		return nil, err
 	}
 	after, err := decodeReleaseCursor(page.Cursor)
@@ -572,11 +578,11 @@ func (s *SQLStore) ListReleases(ctx context.Context, namespace, resource string,
 // created under the canonical form, private, with the archive as its one
 // build. The steps run in this order:
 //
-//  1. Check the arguments and read the resource, whose type the package must
+//  1. Check the arguments and read the resource, whose type the bundle must
 //     have.
 //  2. Write the archive to a temporary file in the archive root, with no lock
 //     held, and compute its digest and size.
-//  3. Check the package with [checkPackage].
+//  3. Check the bundle with [checkBundle].
 //  4. In one transaction, check the release line with
 //     [SQLStore.checkReleaseLine], insert the release row, move the temporary
 //     file to its final path, and commit.
@@ -586,11 +592,10 @@ func (s *SQLStore) ListReleases(ctx context.Context, namespace, resource string,
 // moved file is removed. A crash leaves at most an orphan file, which
 // [SQLStore.cleanupOrphanArchiveFiles] removes on the next start.
 //
-// Fails with [registry.ErrorCodeBadRequest] if an argument or the package is
+// Fails with [registry.ErrorCodeBadRequest] if an argument or the bundle is
 // not valid, with [registry.ErrorCodeReleaseSuperseded] if a public release
-// with the same major and minor has a higher version, with
-// [registry.ErrorCodeReleaseExists] if the resource has a release with this
-// version, even when the archive is the same, and with
+// exists with a higher version, with [registry.ErrorCodeReleaseExists] if this
+// version already exists, even when the archive is the same, and with
 // [registry.ErrorCodeNotFound] if the resource does not exist. When reading
 // archiveReader fails, the error wraps [ErrReceiveArchive] and the read error.
 func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, version string, info registry.ReleaseInfo, archiveReader io.Reader) (*registry.Release, error) {
@@ -598,11 +603,8 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 	if err != nil {
 		return nil, err
 	}
-	if err := info.Validate(); err != nil {
-		return nil, &registry.Error{
-			Code:    registry.ErrorCodeBadRequest,
-			Message: crex.Reason(err),
-		}
+	if err := checkBody(&info); err != nil {
+		return nil, err
 	}
 	res, err := s.ReadResource(ctx, namespace, resource)
 	if err != nil {
@@ -615,7 +617,7 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 	}
 	defer tmp.Abort()
 
-	if err := checkPackage(io.NewSectionReader(tmp, 0, size), namespace, resource, res.Type, version); err != nil {
+	if err := checkBundle(io.NewSectionReader(tmp, 0, size), namespace, resource, res.Type, version); err != nil {
 		return nil, err
 	}
 	return s.storeRelease(ctx, registry.Release{

@@ -11,6 +11,20 @@ func assertBadRequest(t *testing.T, err error) {
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
+func TestCheckBody(t *testing.T) {
+	if err := checkBody(&registry.ResourceInfo{Type: "service"}); err != nil {
+		t.Errorf("checkBody() = %v, want nil", err)
+	}
+}
+
+func TestCheckBodyInvalidPage(t *testing.T) {
+	assertBadRequest(t, checkBody(registry.Page{Limit: -1}))
+}
+
+func TestCheckBodyInvalidResourceInfo(t *testing.T) {
+	assertBadRequest(t, checkBody(&registry.ResourceInfo{Type: "Not A Type"}))
+}
+
 func TestCheckNamespace(t *testing.T) {
 	if err := checkNamespace("crucible"); err != nil {
 		t.Errorf("checkNamespace() = %v, want nil", err)
