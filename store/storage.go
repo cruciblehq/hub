@@ -51,7 +51,7 @@ func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *xos.AtomicF
 	size, err = io.Copy(io.MultiWriter(tmp, hasher), archiveReader)
 	if err != nil {
 		tmp.Abort()
-		return nil, "", 0, crex.Wrap(ErrReceiveArchive, err)
+		return nil, "", 0, crex.Wrapf(ErrReceiveArchive, crex.Explain(err), "the archive could not be copied into %s", s.archiveRoot)
 	}
 	digest = fmt.Sprintf("sha256:%s", hex.EncodeToString(hasher.Sum(nil)))
 	return tmp, digest, size, nil

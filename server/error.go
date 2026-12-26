@@ -13,6 +13,19 @@ const (
 	errMsgInternal = "the registry failed while handling the request"
 )
 
+// Returns err as the hub logs it.
+//
+// A failure that already says what failed keeps its description. One that
+// reaches the handler with no description is described as the request's.
+func describedFailure(err error) error {
+	if crex.Description(err) != "" {
+		return err
+	}
+	return crex.From(err).
+		Description("cannot handle the request").
+		Err()
+}
+
 // Answers the request with err, as the [registry.Error] that [Handler.answer]
 // gives it, and logs it.
 //
@@ -24,9 +37,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	e := h.answer(err)
 	e.RequestID = xhttp.RequestID(r.Context())
 	if e.Code == registry.ErrorCodeInternalError {
-		h.logFailure(r, crex.From(err).
-			Description("cannot handle the request").
-			Err())
+		h.logFailure(r, describedFailure(err))
 	} else {
 		h.logger.Info("request refused",
 			"error", err,
