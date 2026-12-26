@@ -16,6 +16,8 @@ import (
 // Most bytes a bundle's manifest may have.
 const maxManifestSize = 1 << 20
 
+// Message of a refusal of a bundle whose manifest is not valid, with %s for
+// the reason the manifest is not valid.
 const errMsgBundleManifestInvalid = "the bundle manifest is not valid because %s"
 
 // Checks that a bundle holds the release it is uploaded as.

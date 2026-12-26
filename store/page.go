@@ -8,6 +8,7 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
+// Message of a refusal of a page cursor that this registry did not issue.
 const errMsgInvalidCursor = "page cursor was not issued by this registry"
 
 // Position of a release in the release list, which is ordered by creation
