@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,6 +15,9 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
+// Messages of the store's refusals of requests on namespaces, resources, and
+// releases. In errMsgReleaseSuperseded, %q stands for the public release's
+// version.
 const (
 	errMsgNamespaceNotFound = "namespace not found"
 	errMsgNamespaceExists   = "namespace already exists"
@@ -35,6 +39,12 @@ const (
 const (
 	descRemoveArchive = "cannot remove an archive file that no release uses"
 	recoveryOrphans   = "hub removes archive files that no release uses the next time it starts. If it keeps failing, check that the archive directory can be read and written."
+)
+
+// Reasons of failures to start and commit a database transaction.
+const (
+	reasonBeginTx  = "a database transaction could not be started"
+	reasonCommitTx = "the database transaction could not be committed"
 )
 
 // Implements the [registry.Registry] interface using SQL databases.
@@ -70,7 +80,9 @@ func New(ctx context.Context, db *sql.DB, archiveRoot string, logger *slog.Logge
 	}
 
 	if _, err := db.ExecContext(ctx, sqlSchema); err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Reason("the database schema could not be created").
+			Err()
 	}
 
 	s := &SQLStore{
@@ -116,7 +128,7 @@ func (s *SQLStore) ReadNamespace(ctx context.Context, namespace string) (*regist
 	}
 
 	ns, err := getNamespace(ctx, s.db, namespace)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgNamespaceNotFound,
@@ -139,7 +151,7 @@ func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, update
 	}
 
 	ns, err := updateNamespace(ctx, s.db, namespace, update)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgNamespaceNotFound,
@@ -165,12 +177,14 @@ func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error 
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason(reasonBeginTx).
+			Err()
 	}
 	defer tx.Rollback()
 
 	ns, err := getNamespace(ctx, tx, namespace)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgNamespaceNotFound,
@@ -189,7 +203,12 @@ func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error 
 	if err := removeNamespace(ctx, tx, namespace); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return crex.From(err).
+			Reason(reasonCommitTx).
+			Err()
+	}
+	return nil
 }
 
 // Returns one page of namespaces, ordered by name.
@@ -252,7 +271,7 @@ func insertResourceError(ctx context.Context, q queryer, err error, namespace, r
 			Message: errMsgResourceExists,
 		}
 	}
-	if _, getErr := getNamespace(ctx, q, namespace); getErr == sql.ErrNoRows {
+	if _, getErr := getNamespace(ctx, q, namespace); errors.Is(getErr, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgNamespaceNotFound,
@@ -269,7 +288,7 @@ func (s *SQLStore) ReadResource(ctx context.Context, namespace, resource string)
 	}
 
 	res, err := getResource(ctx, s.db, namespace, resource)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgResourceNotFound,
@@ -292,7 +311,7 @@ func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource strin
 	}
 
 	res, err := updateResource(ctx, s.db, namespace, resource, update)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgResourceNotFound,
@@ -317,12 +336,14 @@ func (s *SQLStore) RemoveResource(ctx context.Context, namespace, resource strin
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason(reasonBeginTx).
+			Err()
 	}
 	defer tx.Rollback()
 
 	res, err := getResource(ctx, tx, namespace, resource)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgResourceNotFound,
@@ -341,7 +362,12 @@ func (s *SQLStore) RemoveResource(ctx context.Context, namespace, resource strin
 	if err := removeResource(ctx, tx, namespace, resource); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return crex.From(err).
+			Reason(reasonCommitTx).
+			Err()
+	}
+	return nil
 }
 
 // Returns one page of the resources in a namespace, ordered by name.
@@ -389,7 +415,7 @@ func (s *SQLStore) ReadRelease(ctx context.Context, namespace, resource, version
 	}
 
 	rel, err := getRelease(ctx, s.db, namespace, resource, version)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgReleaseNotFound,
@@ -420,7 +446,9 @@ func (s *SQLStore) MakeReleasePublic(ctx context.Context, namespace, resource, v
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Reason(reasonBeginTx).
+			Err()
 	}
 	defer tx.Rollback()
 
@@ -440,7 +468,9 @@ func (s *SQLStore) MakeReleasePublic(ctx context.Context, namespace, resource, v
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Reason(reasonCommitTx).
+			Err()
 	}
 	return rel, nil
 }
@@ -510,7 +540,9 @@ func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, versi
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason(reasonBeginTx).
+			Err()
 	}
 	defer tx.Rollback()
 
@@ -527,7 +559,9 @@ func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, versi
 		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return crex.From(err).
+			Reason(reasonCommitTx).
+			Err()
 	}
 
 	if err := s.removeArchiveFileAndParents(path); err != nil {
@@ -637,7 +671,9 @@ func (s *SQLStore) CreateRelease(ctx context.Context, namespace, resource, versi
 func (s *SQLStore) storeRelease(ctx context.Context, rel registry.Release, tmp *xos.AtomicFile) (*registry.Release, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Reason(reasonBeginTx).
+			Err()
 	}
 	defer tx.Rollback()
 
@@ -660,7 +696,9 @@ func (s *SQLStore) storeRelease(ctx context.Context, rel registry.Release, tmp *
 		if removeErr := s.removeArchiveFileAndParents(path); removeErr != nil {
 			s.logFailure(descRemoveArchive, recoveryOrphans, removeErr, "path", path)
 		}
-		return nil, err
+		return nil, crex.From(err).
+			Reason(reasonCommitTx).
+			Err()
 	}
 	return stored, nil
 }
@@ -697,7 +735,7 @@ func insertReleaseError(ctx context.Context, q queryer, err error, namespace, re
 			Message: errMsgReleaseExists,
 		}
 	}
-	if _, getErr := getResource(ctx, q, namespace, resource); getErr == sql.ErrNoRows {
+	if _, getErr := getResource(ctx, q, namespace, resource); errors.Is(getErr, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgResourceNotFound,
@@ -710,7 +748,7 @@ func insertReleaseError(ctx context.Context, q queryer, err error, namespace, re
 //
 // A missing row is a not found error. Any other error is returned unchanged.
 func releaseError(err error) error {
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgReleaseNotFound,
@@ -724,7 +762,7 @@ func releaseError(err error) error {
 // Fails with [registry.ErrorCodeNotFound] if it does not.
 func (s *SQLStore) checkNamespaceExists(ctx context.Context, namespace string) error {
 	_, err := getNamespace(ctx, s.db, namespace)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgNamespaceNotFound,
@@ -738,7 +776,7 @@ func (s *SQLStore) checkNamespaceExists(ctx context.Context, namespace string) e
 // Fails with [registry.ErrorCodeNotFound] if the namespace or resource does not.
 func (s *SQLStore) checkResourceExists(ctx context.Context, namespace, resource string) error {
 	_, err := getResource(ctx, s.db, namespace, resource)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgResourceNotFound,
@@ -758,7 +796,7 @@ func (s *SQLStore) DownloadArchive(ctx context.Context, namespace, resource, ver
 	}
 
 	path, err := getArchivePath(ctx, s.db, namespace, resource, version)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &registry.Error{
 			Code:    registry.ErrorCodeNotFound,
 			Message: errMsgReleaseNotFound,
@@ -770,7 +808,9 @@ func (s *SQLStore) DownloadArchive(ctx context.Context, namespace, resource, ver
 
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("archive file %s could not be opened", path).
+			Err()
 	}
 
 	return file, nil

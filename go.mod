@@ -3,7 +3,7 @@ module github.com/cruciblehq/hub
 go 1.25.1
 
 require (
-	github.com/cruciblehq/crux v0.0.0-20261223223552-ba2876806ed9
+	github.com/cruciblehq/crux v0.0.0-20261226011440-197b17b6d34d
 	modernc.org/sqlite v1.41.0
 )
 

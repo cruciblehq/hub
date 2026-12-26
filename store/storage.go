@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -64,7 +65,9 @@ func (s *SQLStore) receiveArchiveFile(archiveReader io.Reader) (tmp *xos.AtomicF
 func (s *SQLStore) moveArchiveFile(tmp *xos.AtomicFile, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), xos.DefaultDirMode); err != nil {
 		tmp.Abort()
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("directory %s could not be created", filepath.Dir(path)).
+			Err()
 	}
 	if err := tmp.Commit(path); err != nil {
 		xos.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
@@ -81,8 +84,10 @@ func (s *SQLStore) removeArchiveFileAndParents(path string) error {
 		return nil
 	}
 
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return err
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be removed", path).
+			Err()
 	}
 
 	return xos.RemoveEmptyParents(filepath.Dir(path), s.archiveRoot)
@@ -94,7 +99,9 @@ func (s *SQLStore) removeArchiveFileAndParents(path string) error {
 // server versions or interrupted operations.
 func (s *SQLStore) pruneArchiveFiles(ctx context.Context) error {
 	if err := os.MkdirAll(s.archiveRoot, xos.DefaultDirMode); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("directory %s could not be created", s.archiveRoot).
+			Err()
 	}
 
 	used, err := listArchivePaths(ctx, s.db)
@@ -114,7 +121,9 @@ func (s *SQLStore) pruneArchiveFiles(ctx context.Context) error {
 		return s.removeOrphanArchiveFile(path, d.Name(), used)
 	})
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the archive directory %s could not be walked", s.archiveRoot).
+			Err()
 	}
 
 	s.removeArchiveDirs(dirs)
@@ -130,8 +139,10 @@ func (s *SQLStore) removeOrphanArchiveFile(path, name string, used map[string]st
 	if _, ok := used[path]; ok {
 		return nil
 	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return err
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be removed", path).
+			Err()
 	}
 	s.logger.Info("removed orphan archive file", "path", path)
 	return nil

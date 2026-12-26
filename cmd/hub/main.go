@@ -128,10 +128,10 @@ func run(logger *slog.Logger, srv *http.Server, limit int64) error {
 	defer stop()
 
 	logger.Info("starting hub server",
-		"addr", srv.Addr,
-		"db", dbPath(),
+		"address", srv.Addr,
+		"database", dbPath(),
 		"archives", archiveRoot(),
-		"max_archive_size", limit,
+		"maximum_archive_size", limit,
 	)
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {

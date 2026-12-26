@@ -1,5 +1,5 @@
-github.com/cruciblehq/crux v0.0.0-20261223223552-ba2876806ed9 h1:rLBwU+SZ/CP4ekyxs+jMEaZnkjsDpcaJ3mZREBrnrTQ=
-github.com/cruciblehq/crux v0.0.0-20261223223552-ba2876806ed9/go.mod h1:UkhlGJWc4VSVIrr3yFBS8f4uxfuazdVUOI0guHVh8f4=
+github.com/cruciblehq/crux v0.0.0-20261226011440-197b17b6d34d h1:3Z9zYW3zinTWZKWQwIvBZjN5B4QNc/aLgWqTwILUlT8=
+github.com/cruciblehq/crux v0.0.0-20261226011440-197b17b6d34d/go.mod h1:nK8fxvP1FU/mxHnGBmHjciqJ19i6TG0BlGUq51UMxDE=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
