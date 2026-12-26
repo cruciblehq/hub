@@ -1,18 +1,7 @@
 package store
 
-import "embed"
-
-//go:embed sql/*.sql sql/**/*.sql
-var sqlFS embed.FS
-
-// Reads a SQL file from the embedded filesystem, panicking if it doesn't exist.
-func mustReadSQL(path string) string {
-	data, err := sqlFS.ReadFile(path)
-	if err != nil {
-		panic(err)
-	}
-	return string(data)
-}
+// The embed package fills the SQL variables below at compile time.
+import _ "embed"
 
 // Schema definition for creating all registry tables.
 //
@@ -22,32 +11,56 @@ func mustReadSQL(path string) string {
 //
 // Archive data is stored within the releases table (digest, size, path). A
 // release row is inserted with its archive by CreateRelease.
-var sqlSchema = mustReadSQL("sql/schema.sql")
+//
+//go:embed sql/schema.sql
+var sqlSchema string
 
+// Statements on namespaces.
 var (
-	sqlNamespacesInsert = mustReadSQL("sql/namespaces/insert.sql") // Insert new namespace
-	sqlNamespacesGet    = mustReadSQL("sql/namespaces/get.sql")    // Get namespace details
-	sqlNamespacesList   = mustReadSQL("sql/namespaces/list.sql")   // List all namespaces
-	sqlNamespacesUpdate = mustReadSQL("sql/namespaces/update.sql") // Update namespace description
-	sqlNamespacesRemove = mustReadSQL("sql/namespaces/remove.sql") // Remove namespace (requires no resources)
+	//go:embed sql/namespaces/insert.sql
+	sqlNamespacesInsert string // Insert new namespace
+	//go:embed sql/namespaces/get.sql
+	sqlNamespacesGet string // Get namespace details
+	//go:embed sql/namespaces/list.sql
+	sqlNamespacesList string // List all namespaces
+	//go:embed sql/namespaces/update.sql
+	sqlNamespacesUpdate string // Update namespace description
+	//go:embed sql/namespaces/remove.sql
+	sqlNamespacesRemove string // Remove namespace (requires no resources)
 )
 
+// Statements on resources.
 var (
-	sqlResourcesInsert           = mustReadSQL("sql/resources/insert.sql")             // Insert new resource
-	sqlResourcesGet              = mustReadSQL("sql/resources/get.sql")                // Get resource details
-	sqlResourcesGetLatestVersion = mustReadSQL("sql/resources/get_latest_version.sql") // Get version of highest public release
-	sqlResourcesSetLatestVersion = mustReadSQL("sql/resources/set_latest_version.sql") // Set version of highest public release
-	sqlResourcesList             = mustReadSQL("sql/resources/list.sql")               // List resources in namespace
-	sqlResourcesUpdate           = mustReadSQL("sql/resources/update.sql")             // Update resource description
-	sqlResourcesRemove           = mustReadSQL("sql/resources/remove.sql")             // Remove resource (requires no releases)
+	//go:embed sql/resources/insert.sql
+	sqlResourcesInsert string // Insert new resource
+	//go:embed sql/resources/get.sql
+	sqlResourcesGet string // Get resource details
+	//go:embed sql/resources/get_latest_version.sql
+	sqlResourcesGetLatestVersion string // Get version of highest public release
+	//go:embed sql/resources/set_latest_version.sql
+	sqlResourcesSetLatestVersion string // Set version of highest public release
+	//go:embed sql/resources/list.sql
+	sqlResourcesList string // List resources in namespace
+	//go:embed sql/resources/update.sql
+	sqlResourcesUpdate string // Update resource description
+	//go:embed sql/resources/remove.sql
+	sqlResourcesRemove string // Remove resource (requires no releases)
 )
 
+// Statements on releases.
 var (
-	sqlReleasesInsert         = mustReadSQL("sql/releases/insert.sql")           // Insert new release with its archive
-	sqlReleasesGet            = mustReadSQL("sql/releases/get.sql")              // Get release with archive size and digest
-	sqlReleasesGetArchivePath = mustReadSQL("sql/releases/get_archive_path.sql") // Get archive file path
-	sqlReleasesList           = mustReadSQL("sql/releases/list.sql")             // List a page of releases for resource
-	sqlReleasesListPublic     = mustReadSQL("sql/releases/list_public.sql")      // List versions of public releases for resource
-	sqlReleasesMakePublic     = mustReadSQL("sql/releases/make_public.sql")      // Make release public
-	sqlReleasesRemove         = mustReadSQL("sql/releases/remove.sql")           // Remove release
+	//go:embed sql/releases/insert.sql
+	sqlReleasesInsert string // Insert new release with its archive
+	//go:embed sql/releases/get.sql
+	sqlReleasesGet string // Get release with archive size and digest
+	//go:embed sql/releases/get_archive_path.sql
+	sqlReleasesGetArchivePath string // Get archive file path
+	//go:embed sql/releases/list.sql
+	sqlReleasesList string // List a page of releases for resource
+	//go:embed sql/releases/list_public.sql
+	sqlReleasesListPublic string // List versions of public releases for resource
+	//go:embed sql/releases/make_public.sql
+	sqlReleasesMakePublic string // Make release public
+	//go:embed sql/releases/remove.sql
+	sqlReleasesRemove string // Remove release
 )
