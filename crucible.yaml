@@ -10,14 +10,15 @@ entrypoint: ["/app/hub"]
 
 stages:
   - name: builder
-    from: crucible/runtime-go 0.1.0
+    from: crucible/runtime-go 0.3.0
     steps:
       - workdir: /app
       - copy: go.mod /app/go.mod
       - copy: go.sum /app/go.sum
       - run: go mod download
       - copy: cmd /app/cmd
-      - copy: internal /app/internal
+      - copy: server /app/server
+      - copy: store /app/store
       - run: CGO_ENABLED=0 go build -o hub ./cmd/hub
 
   - from: crucible/runtime 0.1.0

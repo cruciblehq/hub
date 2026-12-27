@@ -789,7 +789,7 @@ func (s *SQLStore) checkResourceExists(ctx context.Context, namespace, resource 
 //
 // version may be any form [reference.ParseVersion] accepts. The release is
 // found by the canonical form.
-func (s *SQLStore) DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
+func (s *SQLStore) ExportRelease(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
 	version, err := checkRelease(namespace, resource, version)
 	if err != nil {
 		return nil, err

@@ -105,7 +105,7 @@ func TestBadRequest(t *testing.T) {
 func TestLogFailure(t *testing.T) {
 	var logs bytes.Buffer
 	h := newLoggingHandler(t, &logs)
-	r := httptest.NewRequest("GET", registry.ArchivePath("crucible", "hub", "1.0.0"), nil)
+	r := httptest.NewRequest("GET", registry.ReleaseArchivePath("crucible", "hub", "1.0.0"), nil)
 
 	const recovery = "The client can download the archive again."
 	h.logFailure(r, crex.From(crex.New("connection reset")).
@@ -115,7 +115,7 @@ func TestLogFailure(t *testing.T) {
 	if !strings.Contains(logs.String(), recovery) {
 		t.Errorf("log = %q, want the recovery", logs.String())
 	}
-	if !strings.Contains(logs.String(), registry.ArchivePath("crucible", "hub", "1.0.0")) {
+	if !strings.Contains(logs.String(), registry.ReleaseArchivePath("crucible", "hub", "1.0.0")) {
 		t.Errorf("log = %q, want the request path", logs.String())
 	}
 }

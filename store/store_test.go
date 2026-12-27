@@ -350,16 +350,16 @@ func TestRemoveReleaseMissingResource(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestDownloadArchive(t *testing.T) {
+func TestExportRelease(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	uploaded := buildBundle(t, "crucible/machine-default", manifest.TypeMachine, "0.2.0")
 	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	r, err := s.DownloadArchive(ctx, "crucible", "machine-default", "v0.2.0")
+	r, err := s.ExportRelease(ctx, "crucible", "machine-default", "v0.2.0")
 	if err != nil {
-		t.Fatalf("download: %v", err)
+		t.Fatalf("export: %v", err)
 	}
 	defer r.Close()
 	data, err := io.ReadAll(r)
@@ -371,10 +371,10 @@ func TestDownloadArchive(t *testing.T) {
 	}
 }
 
-func TestDownloadArchiveMissing(t *testing.T) {
+func TestExportReleaseMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	_, err := s.DownloadArchive(ctx, "crucible", "machine-default", "0.2.0")
+	_, err := s.ExportRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 

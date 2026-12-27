@@ -303,14 +303,14 @@ func TestRemoveRelease_Public(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeReleasePublic)
 }
 
-func TestDownloadArchive(t *testing.T) {
+func TestExportRelease(t *testing.T) {
 	srv, client := newResourceServer(t, testMaxArchiveSize)
 	uploaded := buildBundle(t, "1.0.0")
 	if _, err := client.CreateRelease(context.Background(), "crucible", "machine-default", "1.0.0", registry.ReleaseInfo{}, bytes.NewReader(uploaded)); err != nil {
 		t.Fatal(err)
 	}
 
-	resp, err := srv.Client().Get(fmt.Sprintf("%s%s", srv.URL, registry.ArchivePath("crucible", "machine-default", "v1.0.0")))
+	resp, err := srv.Client().Get(fmt.Sprintf("%s%s", srv.URL, registry.ReleaseArchivePath("crucible", "machine-default", "v1.0.0")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,9 +338,9 @@ func TestDownloadArchive(t *testing.T) {
 	}
 }
 
-func TestDownloadArchive_NotFound(t *testing.T) {
+func TestExportRelease_NotFound(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 
-	_, err := client.DownloadArchive(context.Background(), "crucible", "machine-default", "1.0.0")
+	_, err := client.ExportRelease(context.Background(), "crucible", "machine-default", "1.0.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }

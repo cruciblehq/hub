@@ -67,7 +67,7 @@ func NewHandler(reg registry.Registry, logger *slog.Logger, maxArchiveSize int64
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternRelease), h.readRelease)
 	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternRelease), h.removeRelease)
 	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternReleasePublic), h.makeReleasePublic)
-	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternArchive), h.downloadArchive)
+	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternReleaseArchive), h.exportRelease)
 
 	return h, nil
 }

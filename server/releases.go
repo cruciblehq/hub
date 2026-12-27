@@ -129,13 +129,13 @@ func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {
 	xhttp.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusCreated, rel)
 }
 
-// Downloads a release's archive.
+// Exports a release's archive.
 //
 // Streams the compressed archive of the release at the specified version,
 // with its size and a file name for the download. Returns an error if the
 // release does not exist. A failure while streaming is only logged, because
 // the status is already sent.
-func (h *Handler) downloadArchive(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) exportRelease(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
 	version := r.PathValue(registry.ParamVersion)
@@ -145,7 +145,7 @@ func (h *Handler) downloadArchive(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	archive, err := h.registry.DownloadArchive(r.Context(), namespace, resource, version)
+	archive, err := h.registry.ExportRelease(r.Context(), namespace, resource, version)
 	if err != nil {
 		h.fail(w, r, err)
 		return
