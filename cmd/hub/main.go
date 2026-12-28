@@ -79,24 +79,22 @@ func maxArchiveSize() (int64, error) {
 	return n, nil
 }
 
-// Returns the hub's logger, which writes JSON records.
-func logger() *slog.Logger {
-	return slog.New(crex.NewHandler(slog.LevelInfo).SetFormatter(&crex.JSONFormatter{Verbose: true}))
-}
-
 // Starts the hub and serves the registry API until an interrupt signal.
+//
+// The hub's records go to the default logger, which writes them as JSON.
 func main() {
-	logger := logger()
-	if err := serve(logger); err != nil {
-		crex.LogError(logger, err)
+	slog.SetDefault(slog.New(crex.NewHandler(slog.LevelInfo).SetFormatter(&crex.JSONFormatter{Verbose: true})))
+	ctx := context.Background()
+	if err := serve(); err != nil {
+		crex.LogError(ctx, err)
 		os.Exit(1)
 	}
-	logger.Info("server exited")
+	slog.InfoContext(ctx, "server exited")
 }
 
 // Opens the database and the registry store, and serves the registry API
 // until an interrupt signal arrives.
-func serve(logger *slog.Logger) error {
+func serve() error {
 	limit, err := maxArchiveSize()
 	if err != nil {
 		return err
@@ -105,29 +103,29 @@ func serve(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer closeDB(logger, db)
+	defer closeDB(db)
 
-	reg, err := openStore(logger, db)
+	reg, err := openStore(db)
 	if err != nil {
 		return err
 	}
-	handler, err := server.NewHandler(reg, logger, limit)
+	handler, err := server.NewHandler(reg, limit)
 	if err != nil {
 		return crex.From(err).
 			Description("cannot create the request handler").
 			Err()
 	}
-	return run(logger, newServer(handler), limit)
+	return run(newServer(handler), limit)
 }
 
 // Serves srv until an interrupt signal arrives, then shuts it down gracefully.
 //
 // limit is the archive size limit, which the first record shows.
-func run(logger *slog.Logger, srv *http.Server, limit int64) error {
+func run(srv *http.Server, limit int64) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	logger.Info("starting hub server",
+	slog.InfoContext(ctx, "starting hub server",
 		"address", srv.Addr,
 		"database", dbPath(),
 		"archives", archiveRoot(),
@@ -162,9 +160,9 @@ func openDB() (*sql.DB, error) {
 }
 
 // Closes db, logging a failure, since the hub is stopping.
-func closeDB(logger *slog.Logger, db *sql.DB) {
+func closeDB(db *sql.DB) {
 	if err := db.Close(); err != nil {
-		crex.LogError(logger, crex.From(crex.Explain(err)).
+		crex.LogError(context.Background(), crex.From(crex.Explain(err)).
 			Description("cannot close the database").
 			Detail("path", dbPath()).
 			Err())
@@ -172,7 +170,7 @@ func closeDB(logger *slog.Logger, db *sql.DB) {
 }
 
 // Creates the archive directory and the registry store on db.
-func openStore(logger *slog.Logger, db *sql.DB) (*store.SQLStore, error) {
+func openStore(db *sql.DB) (*store.SQLStore, error) {
 	root := archiveRoot()
 	if err := os.MkdirAll(root, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
@@ -181,7 +179,7 @@ func openStore(logger *slog.Logger, db *sql.DB) (*store.SQLStore, error) {
 			Recovery("Set %s to a directory hub can create and write, then restart hub.", crex.Safe(envArchiveRoot)).
 			Err()
 	}
-	reg, err := store.New(context.Background(), db, root, logger)
+	reg, err := store.New(context.Background(), db, root)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description("cannot open the registry store").

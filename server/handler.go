@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/cruciblehq/crux/crex"
@@ -19,31 +18,25 @@ import (
 type Handler struct {
 	mux            *http.ServeMux    // Routes requests to the endpoint methods.
 	registry       registry.Registry // Registry the endpoints act on.
-	logger         *slog.Logger      // Receives errors that clients do not see.
 	maxArchiveSize int64             // Most bytes the body of a release creation may have.
 }
 
 // Creates a new HTTP handler for the registry.
 //
-// The endpoints act on reg. A failure of the hub goes to logger, and reaches
-// the client only as an internal error. A nil logger discards them. A body of
-// a release can have at most maxArchiveSize bytes. A nil reg or a limit that
-// is not positive is a defect of the caller, and fails with [ErrMissingRegistry]
-// or [ErrInvalidArchiveLimit].
-func NewHandler(reg registry.Registry, logger *slog.Logger, maxArchiveSize int64) (*Handler, error) {
+// The endpoints act on reg. The hub's failures go to the default logger, and
+// reach the client only as an internal error. A release's body can have at most
+// maxArchiveSize bytes. A nil reg or a limit that is not positive is a caller
+// defect, and fails with [ErrMissingRegistry] or [ErrInvalidArchiveLimit].
+func NewHandler(reg registry.Registry, maxArchiveSize int64) (*Handler, error) {
 	if reg == nil {
 		return nil, crex.Developerf(ErrMissingRegistry, "no registry was given")
 	}
 	if maxArchiveSize <= 0 {
 		return nil, crex.Developerf(ErrInvalidArchiveLimit, "archive size limit %d is not a positive number of bytes", maxArchiveSize)
 	}
-	if logger == nil {
-		logger = slog.New(slog.DiscardHandler)
-	}
 	h := &Handler{
 		mux:            http.NewServeMux(),
 		registry:       reg,
-		logger:         logger,
 		maxArchiveSize: maxArchiveSize,
 	}
 
@@ -74,8 +67,8 @@ func NewHandler(reg registry.Registry, logger *slog.Logger, maxArchiveSize int64
 
 // Serves HTTP requests by routing them to the appropriate handler methods.
 //
-// Every request gets an identifier, and a handler's panic becomes a failure
-// of the hub. Requests without a valid credential are refused before routing.
+// Every request gets an identifier, and a handler's panic becomes the hub's
+// failure. Requests without a valid credential are refused before routing.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	xhttp.WithRequestID(xhttp.Recover(http.HandlerFunc(h.route), h.fail)).ServeHTTP(w, r)
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -118,7 +119,7 @@ func (s *SQLStore) pruneArchiveFiles(ctx context.Context) error {
 			dirs = append(dirs, path)
 			return nil
 		}
-		return s.removeOrphanArchiveFile(path, d.Name(), used)
+		return s.removeOrphanArchiveFile(ctx, path, d.Name(), used)
 	})
 	if err != nil {
 		return crex.From(crex.Explain(err)).
@@ -132,7 +133,7 @@ func (s *SQLStore) pruneArchiveFiles(ctx context.Context) error {
 
 // Removes the file at path if it is an archive or a temporary file that no
 // stored release uses.
-func (s *SQLStore) removeOrphanArchiveFile(path, name string, used map[string]struct{}) error {
+func (s *SQLStore) removeOrphanArchiveFile(ctx context.Context, path, name string, used map[string]struct{}) error {
 	if !strings.HasSuffix(path, archiveExtension) && !strings.HasPrefix(name, xos.TempPrefix) {
 		return nil
 	}
@@ -144,7 +145,7 @@ func (s *SQLStore) removeOrphanArchiveFile(path, name string, used map[string]st
 			Reason("file %s could not be removed", path).
 			Err()
 	}
-	s.logger.Info("removed orphan archive file", "path", path)
+	slog.InfoContext(ctx, "orphan archive file removed", "path", path)
 	return nil
 }
 

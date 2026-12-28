@@ -27,7 +27,7 @@ func newStoreForTest(t *testing.T) (*SQLStore, *sql.DB, context.Context) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	s, err := New(ctx, db, archiveRoot, nil)
+	s, err := New(ctx, db, archiveRoot)
 	if err != nil {
 		t.Fatalf("create store: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestStartupCleanupRemovesOrphanArchiveFiles(t *testing.T) {
 		t.Fatalf("raw remove release: %v", err)
 	}
 
-	reopened, err := New(ctx, db, s.archiveRoot, nil)
+	reopened, err := New(ctx, db, s.archiveRoot)
 	if err != nil {
 		t.Fatalf("reopen store: %v", err)
 	}

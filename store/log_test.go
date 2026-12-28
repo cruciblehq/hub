@@ -1,26 +1,28 @@
 package store
 
 import (
-	"bytes"
-	"log/slog"
-	"strings"
+	"errors"
 	"testing"
 
 	"github.com/cruciblehq/crux/crex"
 )
 
-func TestLogFailure(t *testing.T) {
-	var logs bytes.Buffer
-	s := &SQLStore{logger: slog.New(slog.NewTextHandler(&logs, nil))}
+var errTestRemove = crex.New("test remove")
 
-	s.logFailure(descRemoveArchive, recoveryOrphans, crex.New("permission denied"), "path", "/archives/a.tar.zst")
-	if !strings.Contains(logs.String(), "level=ERROR") {
-		t.Errorf("log = %q, want the failure at error level", logs.String())
+func TestStoreFailure(t *testing.T) {
+	cause := crex.Systemf(errTestRemove, "file %s could not be removed", "/archives/a.tar.zst")
+
+	err := storeFailure(descRemoveArchive, recoveryOrphans, cause)
+	if !errors.Is(err, errTestRemove) {
+		t.Errorf("errors.Is(%v, errTestRemove) = false, want true", err)
 	}
-	if !strings.Contains(logs.String(), "permission denied") {
-		t.Errorf("log = %q, want the reason", logs.String())
+	if got := crex.Description(err); got != descRemoveArchive {
+		t.Errorf("Description = %q, want %q", got, descRemoveArchive)
 	}
-	if !strings.Contains(logs.String(), "path=/archives/a.tar.zst") {
-		t.Errorf("log = %q, want the path", logs.String())
+	if got := crex.Recovery(err); got != recoveryOrphans {
+		t.Errorf("Recovery = %q, want %q", got, recoveryOrphans)
+	}
+	if got, want := crex.Reason(err), "file /archives/a.tar.zst could not be removed"; got != want {
+		t.Errorf("Reason = %q, want %q", got, want)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 
 	"github.com/cruciblehq/crux/crex"
@@ -57,9 +56,8 @@ const (
 // store does not own the database connection. The caller is responsible for
 // connection lifecycle management, including calling Close() on the *sql.DB.
 type SQLStore struct {
-	db          *sql.DB      // Database connection.
-	logger      *slog.Logger // Receives the failures the store cannot return.
-	archiveRoot string       // Root directory for archive storage.
+	db          *sql.DB // Database connection.
+	archiveRoot string  // Root directory for archive storage.
 }
 
 // Creates a new SQL database-backed registry store.
@@ -73,12 +71,10 @@ type SQLStore struct {
 //   - Managing connection lifecycle (calling Close() when done)
 //   - Providing the archiveRoot directory where archive files will be stored
 //
-// The store will create the necessary schema if it doesn't exist.
-func New(ctx context.Context, db *sql.DB, archiveRoot string, logger *slog.Logger) (*SQLStore, error) {
-	if logger == nil {
-		logger = slog.Default()
-	}
-
+// The store will create the necessary schema if it doesn't exist. It then
+// removes archive files that no release uses, and logs a failure to do so to
+// the default logger, since the store works without it.
+func New(ctx context.Context, db *sql.DB, archiveRoot string) (*SQLStore, error) {
 	if _, err := db.ExecContext(ctx, sqlSchema); err != nil {
 		return nil, crex.From(err).
 			Reason("the database schema could not be created").
@@ -87,12 +83,11 @@ func New(ctx context.Context, db *sql.DB, archiveRoot string, logger *slog.Logge
 
 	s := &SQLStore{
 		db:          db,
-		logger:      logger,
 		archiveRoot: archiveRoot,
 	}
 
 	if err := s.pruneArchiveFiles(ctx); err != nil {
-		s.logFailure("cannot remove orphan archive files", recoveryOrphans, err)
+		logFailure(ctx, "cannot remove orphan archive files", recoveryOrphans, err)
 	}
 
 	return s, nil
@@ -565,7 +560,7 @@ func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, versi
 	}
 
 	if err := s.removeArchiveFileAndParents(path); err != nil {
-		s.logFailure(descRemoveArchive, recoveryOrphans, err, "path", path)
+		logFailure(ctx, descRemoveArchive, recoveryOrphans, err, "path", path)
 	}
 	return nil
 }
@@ -694,7 +689,7 @@ func (s *SQLStore) storeRelease(ctx context.Context, rel registry.Release, tmp *
 	}
 	if err := tx.Commit(); err != nil {
 		if removeErr := s.removeArchiveFileAndParents(path); removeErr != nil {
-			s.logFailure(descRemoveArchive, recoveryOrphans, removeErr, "path", path)
+			logFailure(ctx, descRemoveArchive, recoveryOrphans, removeErr, "path", path)
 		}
 		return nil, crex.From(err).
 			Reason(reasonCommitTx).

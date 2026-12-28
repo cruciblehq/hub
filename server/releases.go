@@ -157,7 +157,7 @@ func (h *Handler) exportRelease(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(xhttp.HeaderContentLength, strconv.FormatInt(rel.Size, 10))
 	w.Header().Set(xhttp.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
 	if _, err := io.Copy(w, archive); err != nil {
-		h.logFailure(r, crex.From(err).
+		logFailure(r, crex.From(err).
 			Description("cannot send the archive").
 			Recovery("The client can download the archive again. If it keeps failing, check that the archive file can be read.").
 			Err())

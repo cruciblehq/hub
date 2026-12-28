@@ -1,23 +1,21 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 	"github.com/cruciblehq/hub/store"
 	_ "modernc.org/sqlite"
 )
@@ -40,16 +38,16 @@ func newTestStore(t *testing.T) *store.SQLStore {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s, err := store.New(context.Background(), db, filepath.Join(root, "archives"), nil)
+	s, err := store.New(context.Background(), db, filepath.Join(root, "archives"))
 	if err != nil {
 		t.Fatalf("create store: %v", err)
 	}
 	return s
 }
 
-func newTestServer(t *testing.T, reg registry.Registry, logger *slog.Logger, maxArchiveSize int64) (*httptest.Server, *registry.Client) {
+func newTestServer(t *testing.T, reg registry.Registry, maxArchiveSize int64) (*httptest.Server, *registry.Client) {
 	t.Helper()
-	h, err := NewHandler(reg, logger, maxArchiveSize)
+	h, err := NewHandler(reg, maxArchiveSize)
 	if err != nil {
 		t.Fatalf("NewHandler() = %v", err)
 	}
@@ -64,7 +62,7 @@ func newTestServer(t *testing.T, reg registry.Registry, logger *slog.Logger, max
 
 func newStoreServer(t *testing.T) (*httptest.Server, *registry.Client) {
 	t.Helper()
-	return newTestServer(t, newTestStore(t), nil, testMaxArchiveSize)
+	return newTestServer(t, newTestStore(t), testMaxArchiveSize)
 }
 
 func assertCode(t *testing.T, err error, want registry.ErrorCode) {
@@ -89,14 +87,14 @@ func decodeError(t *testing.T, resp *http.Response) *registry.Error {
 }
 
 func TestNewHandler_MissingRegistry(t *testing.T) {
-	_, err := NewHandler(nil, nil, testMaxArchiveSize)
+	_, err := NewHandler(nil, testMaxArchiveSize)
 	if !errors.Is(err, ErrMissingRegistry) {
 		t.Errorf("NewHandler() = %v, want %v", err, ErrMissingRegistry)
 	}
 }
 
 func TestNewHandler_ArchiveLimitNotPositive(t *testing.T) {
-	_, err := NewHandler(failingRegistry{}, nil, 0)
+	_, err := NewHandler(failingRegistry{}, 0)
 	if !errors.Is(err, ErrInvalidArchiveLimit) {
 		t.Errorf("NewHandler() = %v, want %v", err, ErrInvalidArchiveLimit)
 	}
@@ -129,8 +127,7 @@ func TestHandler_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandler_InternalErrorHidden(t *testing.T) {
-	var logs bytes.Buffer
-	srv, _ := newTestServer(t, failingRegistry{}, slog.New(slog.NewTextHandler(&logs, nil)), testMaxArchiveSize)
+	srv, _ := newTestServer(t, failingRegistry{}, testMaxArchiveSize)
 
 	resp, err := srv.Client().Get(fmt.Sprintf("%s%s", srv.URL, registry.NamespacePath("crucible")))
 	if err != nil {
@@ -148,10 +145,7 @@ func TestHandler_InternalErrorHidden(t *testing.T) {
 	if regErr.Message != errMsgInternal {
 		t.Errorf("Message = %q, want %q", regErr.Message, errMsgInternal)
 	}
-	if !strings.Contains(logs.String(), "/var/secret/hub.db") {
-		t.Errorf("log = %q, want the internal error", logs.String())
-	}
-	if !strings.Contains(logs.String(), registry.NamespacePath("crucible")) {
-		t.Errorf("log = %q, want the request path", logs.String())
+	if want := resp.Header.Get(xhttp.HeaderRequestID); want == "" || regErr.RequestID != want {
+		t.Errorf("RequestID = %q, want %q", regErr.RequestID, want)
 	}
 }

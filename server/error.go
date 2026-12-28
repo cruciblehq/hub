@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/cruciblehq/crux/crex"
@@ -31,20 +32,19 @@ func describedFailure(err error) error {
 // gives it, and logs it.
 //
 // The status follows the code (see [registry.ErrorCode.HTTPStatus]). A refusal
-// is the client's fault, so it is logged at info level. Any other failure
-// is a failure of the hub, logged at error level for whoever runs it. The
-// answer and both records carry the request's identifier.
+// is the client's fault, so it is logged at info level. Any other failure is
+// the hub's own, logged at error level for whoever runs it. The answer carries
+// the request's identifier, and so do both records, through the request's context.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	e := h.answer(err)
 	e.RequestID = xhttp.RequestID(r.Context())
 	if e.Code == registry.ErrorCodeInternalError {
-		h.logFailure(r, describedFailure(err))
+		logFailure(r, describedFailure(err))
 	} else {
-		h.logger.Info("request refused",
+		slog.InfoContext(r.Context(), "request refused",
 			"error", err,
 			"method", r.Method,
 			"path", r.URL.Path,
-			xhttp.RequestIDKey, e.RequestID,
 		)
 	}
 	xhttp.Write(w, registry.MediaTypeError, registry.BodyFormat, e.Code.HTTPStatus(), &e)
@@ -54,7 +54,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 //
 // A [registry.Error] with any code but [registry.ErrorCodeInternalError] is a
 // refusal of the request, and the client gets it as it is. Any other error is
-// a failure of the hub, whose reason goes to the client only when an error of
+// the hub's failure, whose reason goes to the client only when an error of
 // the chain is marked public ([crex.PublicReason]), since the client can do
 // nothing about the hub's state. A plain message stands in for it
 // otherwise.
@@ -84,13 +84,13 @@ func badRequest(err error) *registry.Error {
 	}
 }
 
-// Logs err, a failure of the hub while it serves r, for whoever runs the hub.
+// Logs err, the hub's failure while it serves r, for whoever runs the hub.
 //
-// The record names the method, the path, and r's identifier.
-func (h *Handler) logFailure(r *http.Request, err error) {
-	crex.LogError(h.logger, err,
+// The record names the method and the path. The request's context adds the
+// request's identifier.
+func logFailure(r *http.Request, err error) {
+	crex.LogError(r.Context(), err,
 		"method", r.Method,
 		"path", r.URL.Path,
-		xhttp.RequestIDKey, xhttp.RequestID(r.Context()),
 	)
 }

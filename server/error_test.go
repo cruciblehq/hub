@@ -1,28 +1,39 @@
 package server
 
 import (
-	"bytes"
-	"log/slog"
+	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
-func newLoggingHandler(t *testing.T, logs *bytes.Buffer) *Handler {
+func newFailingHandler(t *testing.T) *Handler {
 	t.Helper()
-	h, err := NewHandler(failingRegistry{}, slog.New(slog.NewTextHandler(logs, nil)), testMaxArchiveSize)
+	h, err := NewHandler(failingRegistry{}, testMaxArchiveSize)
 	if err != nil {
 		t.Fatalf("NewHandler() = %v", err)
 	}
 	return h
 }
 
+func serveFail(t *testing.T, err error) (*http.Response, *registry.Error) {
+	t.Helper()
+	h := newFailingHandler(t)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", registry.NamespacePath("crucible"), nil)
+	xhttp.WithRequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.fail(w, r, err)
+	})).ServeHTTP(w, r)
+	resp := w.Result()
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp, decodeError(t, resp)
+}
+
 func TestAnswer_Refusal(t *testing.T) {
-	var logs bytes.Buffer
-	h := newLoggingHandler(t, &logs)
+	h := newFailingHandler(t)
 
 	got := h.answer(&registry.Error{
 		Code:    registry.ErrorCodeNotFound,
@@ -37,8 +48,7 @@ func TestAnswer_Refusal(t *testing.T) {
 }
 
 func TestAnswer_InternalRegistryError(t *testing.T) {
-	var logs bytes.Buffer
-	h := newLoggingHandler(t, &logs)
+	h := newFailingHandler(t)
 
 	got := h.answer(&registry.Error{
 		Code:    registry.ErrorCodeInternalError,
@@ -50,8 +60,7 @@ func TestAnswer_InternalRegistryError(t *testing.T) {
 }
 
 func TestAnswer_PublicReason(t *testing.T) {
-	var logs bytes.Buffer
-	h := newLoggingHandler(t, &logs)
+	h := newFailingHandler(t)
 
 	got := h.answer(crex.Fail(crex.New("maintenance")).
 		Reason("the registry is read only for maintenance").
@@ -62,33 +71,40 @@ func TestAnswer_PublicReason(t *testing.T) {
 	}
 }
 
-func TestFail_LogsFailure(t *testing.T) {
-	var logs bytes.Buffer
-	h := newLoggingHandler(t, &logs)
-	r := httptest.NewRequest("GET", registry.NamespacePath("crucible"), nil)
-	w := httptest.NewRecorder()
+func TestFail_Failure(t *testing.T) {
+	resp, got := serveFail(t, crex.New("database file is locked"))
 
-	h.fail(w, r, crex.New("database file is locked"))
-	out := logs.String()
-	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "database file is locked") {
-		t.Errorf("log = %q, want the failure at error level", out)
+	if resp.StatusCode != registry.ErrorCodeInternalError.HTTPStatus() {
+		t.Errorf("status = %d, want %d", resp.StatusCode, registry.ErrorCodeInternalError.HTTPStatus())
 	}
-	if w.Code != registry.ErrorCodeInternalError.HTTPStatus() {
-		t.Errorf("status = %d, want %d", w.Code, registry.ErrorCodeInternalError.HTTPStatus())
+	if got.Code != registry.ErrorCodeInternalError {
+		t.Errorf("Code = %q, want %q", got.Code, registry.ErrorCodeInternalError)
+	}
+	if got.Message != errMsgInternal {
+		t.Errorf("Message = %q, want %q", got.Message, errMsgInternal)
+	}
+	if want := resp.Header.Get(xhttp.HeaderRequestID); want == "" || got.RequestID != want {
+		t.Errorf("RequestID = %q, want %q", got.RequestID, want)
 	}
 }
 
-func TestFail_LogsRefusalAsInfo(t *testing.T) {
-	var logs bytes.Buffer
-	h := newLoggingHandler(t, &logs)
-	r := httptest.NewRequest("GET", registry.NamespacePath("crucible"), nil)
-
-	h.fail(httptest.NewRecorder(), r, &registry.Error{
+func TestFail_Refusal(t *testing.T) {
+	resp, got := serveFail(t, &registry.Error{
 		Code:    registry.ErrorCodeNotFound,
 		Message: "namespace not found",
 	})
-	if out := logs.String(); !strings.Contains(out, "level=INFO") {
-		t.Errorf("log = %q, want the refusal at info level", out)
+
+	if resp.StatusCode != registry.ErrorCodeNotFound.HTTPStatus() {
+		t.Errorf("status = %d, want %d", resp.StatusCode, registry.ErrorCodeNotFound.HTTPStatus())
+	}
+	if got.Code != registry.ErrorCodeNotFound {
+		t.Errorf("Code = %q, want %q", got.Code, registry.ErrorCodeNotFound)
+	}
+	if got.Message != "namespace not found" {
+		t.Errorf("Message = %q, want %q", got.Message, "namespace not found")
+	}
+	if want := resp.Header.Get(xhttp.HeaderRequestID); want == "" || got.RequestID != want {
+		t.Errorf("RequestID = %q, want %q", got.RequestID, want)
 	}
 }
 
@@ -99,23 +115,5 @@ func TestBadRequest(t *testing.T) {
 	}
 	if err.Message != `page limit "x" is not a whole number` {
 		t.Errorf("Message = %q, want %q", err.Message, `page limit "x" is not a whole number`)
-	}
-}
-
-func TestLogFailure(t *testing.T) {
-	var logs bytes.Buffer
-	h := newLoggingHandler(t, &logs)
-	r := httptest.NewRequest("GET", registry.ReleaseArchivePath("crucible", "hub", "1.0.0"), nil)
-
-	const recovery = "The client can download the archive again."
-	h.logFailure(r, crex.From(crex.New("connection reset")).
-		Description("cannot send the archive").
-		Recovery(recovery).
-		Err())
-	if !strings.Contains(logs.String(), recovery) {
-		t.Errorf("log = %q, want the recovery", logs.String())
-	}
-	if !strings.Contains(logs.String(), registry.ReleaseArchivePath("crucible", "hub", "1.0.0")) {
-		t.Errorf("log = %q, want the request path", logs.String())
 	}
 }

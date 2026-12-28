@@ -50,7 +50,7 @@ func buildBundle(t *testing.T, version string) []byte {
 
 func newResourceServer(t *testing.T, maxArchiveSize int64) (*httptest.Server, *registry.Client) {
 	t.Helper()
-	srv, client := newTestServer(t, newTestStore(t), nil, maxArchiveSize)
+	srv, client := newTestServer(t, newTestStore(t), maxArchiveSize)
 	ctx := context.Background()
 	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
 		t.Fatalf("create namespace: %v", err)
