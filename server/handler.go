@@ -45,20 +45,20 @@ func NewHandler(reg registry.Registry, maxArchiveSize int64) (*Handler, error) {
 	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternNamespace), h.createNamespace)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternNamespace), h.readNamespace)
 	h.mux.HandleFunc(fmt.Sprintf("PATCH %s", registry.PatternNamespace), h.updateNamespace)
-	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternNamespace), h.removeNamespace)
+	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternNamespace), h.deleteNamespace)
 
 	// Resource routes
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternResourceList), h.listResources)
 	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternResource), h.createResource)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternResource), h.readResource)
 	h.mux.HandleFunc(fmt.Sprintf("PATCH %s", registry.PatternResource), h.updateResource)
-	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternResource), h.removeResource)
+	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternResource), h.deleteResource)
 
 	// Release routes
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternReleaseList), h.listReleases)
 	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternRelease), h.createRelease)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternRelease), h.readRelease)
-	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternRelease), h.removeRelease)
+	h.mux.HandleFunc(fmt.Sprintf("DELETE %s", registry.PatternRelease), h.deleteRelease)
 	h.mux.HandleFunc(fmt.Sprintf("PUT %s", registry.PatternReleasePublic), h.makeReleasePublic)
 	h.mux.HandleFunc(fmt.Sprintf("GET %s", registry.PatternReleaseArchive), h.exportRelease)
 

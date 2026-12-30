@@ -68,7 +68,7 @@ func TestCreateReleaseKeepsFirstBuild(t *testing.T) {
 	}
 }
 
-func TestRemoveReleaseRemovesArchiveFile(t *testing.T) {
+func TestDeleteReleaseRemovesArchiveFile(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
 	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.1.0", registry.ReleaseInfo{}, machineBundle(t, "0.1.0")); err != nil {
@@ -79,12 +79,12 @@ func TestRemoveReleaseRemovesArchiveFile(t *testing.T) {
 		t.Fatalf("archive path: %v", err)
 	}
 
-	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.1.0"); err != nil {
-		t.Fatalf("remove release: %v", err)
+	if err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.1.0"); err != nil {
+		t.Fatalf("delete release: %v", err)
 	}
 
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("expected archive to be removed after remove, stat err=%v", err)
+		t.Fatalf("expected archive to be removed after delete, stat err=%v", err)
 	}
 }
 
@@ -99,7 +99,7 @@ func TestStartupCleanupRemovesOrphanArchiveFiles(t *testing.T) {
 		t.Fatalf("archive path: %v", err)
 	}
 
-	if err := removeRelease(ctx, s.db, "crucible", "machine-default", "0.1.0"); err != nil {
+	if err := deleteRelease(ctx, s.db, "crucible", "machine-default", "0.1.0"); err != nil {
 		t.Fatalf("raw remove release: %v", err)
 	}
 

@@ -87,14 +87,14 @@ func (h *Handler) updateResource(w http.ResponseWriter, r *http.Request) {
 	xhttp.Write(w, registry.MediaTypeResource, registry.BodyFormat, http.StatusOK, res)
 }
 
-// Permanently removes a resource.
+// Permanently deletes a resource.
 //
-// A resource that has releases cannot be removed. Removing a resource that
+// A resource that has releases cannot be deleted. Deleting a resource that
 // does not exist fails.
-func (h *Handler) removeResource(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) deleteResource(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
-	if err := h.registry.RemoveResource(r.Context(), namespace, resource); err != nil {
+	if err := h.registry.DeleteResource(r.Context(), namespace, resource); err != nil {
 		h.fail(w, r, err)
 		return
 	}

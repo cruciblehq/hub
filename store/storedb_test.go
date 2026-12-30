@@ -70,24 +70,24 @@ func TestUpdateNamespaceNotFound(t *testing.T) {
 	}
 }
 
-func TestRemoveNamespace(t *testing.T) {
+func TestDeleteNamespace(t *testing.T) {
 	_, db, ctx := newStoreForTest(t)
 	if _, err := insertNamespace(ctx, db, "acme", registry.NamespaceInfo{}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := removeNamespace(ctx, db, "acme"); err != nil {
-		t.Fatalf("removeNamespace() = %v, want nil", err)
+	if err := deleteNamespace(ctx, db, "acme"); err != nil {
+		t.Fatalf("deleteNamespace() = %v, want nil", err)
 	}
 	if _, err := getNamespace(ctx, db, "acme"); !errors.Is(err, sql.ErrNoRows) {
-		t.Errorf("getNamespace() after removal = %v, want %v", err, sql.ErrNoRows)
+		t.Errorf("getNamespace() after deletion = %v, want %v", err, sql.ErrNoRows)
 	}
 }
 
-func TestRemoveNamespaceStatementWithResources(t *testing.T) {
+func TestDeleteNamespaceStatementWithResources(t *testing.T) {
 	_, db, ctx := newStoreForTest(t)
-	if err := removeNamespace(ctx, db, "crucible"); err == nil {
-		t.Error("removeNamespace() = nil, want an error")
+	if err := deleteNamespace(ctx, db, "crucible"); err == nil {
+		t.Error("deleteNamespace() = nil, want an error")
 	}
 }
 
@@ -135,21 +135,21 @@ func TestUpdateResourceNotFound(t *testing.T) {
 	}
 }
 
-func TestRemoveResource(t *testing.T) {
+func TestDeleteResource(t *testing.T) {
 	_, db, ctx := newStoreForTest(t)
-	if err := removeResource(ctx, db, "crucible", "machine-default"); err != nil {
-		t.Fatalf("removeResource() = %v, want nil", err)
+	if err := deleteResource(ctx, db, "crucible", "machine-default"); err != nil {
+		t.Fatalf("deleteResource() = %v, want nil", err)
 	}
 	if _, err := getResource(ctx, db, "crucible", "machine-default"); !errors.Is(err, sql.ErrNoRows) {
-		t.Errorf("getResource() after removal = %v, want %v", err, sql.ErrNoRows)
+		t.Errorf("getResource() after deletion = %v, want %v", err, sql.ErrNoRows)
 	}
 }
 
-func TestRemoveResourceStatementWithReleases(t *testing.T) {
+func TestDeleteResourceStatementWithReleases(t *testing.T) {
 	_, db, ctx := newStoreForTest(t)
 	insertTestRelease(t, ctx, db, "1.0.0", "/archives/a")
-	if err := removeResource(ctx, db, "crucible", "machine-default"); err == nil {
-		t.Error("removeResource() = nil, want an error")
+	if err := deleteResource(ctx, db, "crucible", "machine-default"); err == nil {
+		t.Error("deleteResource() = nil, want an error")
 	}
 }
 
@@ -228,12 +228,12 @@ func TestMakePublicNotFound(t *testing.T) {
 	}
 }
 
-func TestRemoveRelease(t *testing.T) {
+func TestDeleteRelease(t *testing.T) {
 	_, db, ctx := newStoreForTest(t)
 	insertTestRelease(t, ctx, db, "1.0.0", "/archives/a")
 
-	if err := removeRelease(ctx, db, "crucible", "machine-default", "1.0.0"); err != nil {
-		t.Fatalf("removeRelease() = %v, want nil", err)
+	if err := deleteRelease(ctx, db, "crucible", "machine-default", "1.0.0"); err != nil {
+		t.Fatalf("deleteRelease() = %v, want nil", err)
 	}
 	if _, err := getRelease(ctx, db, "crucible", "machine-default", "1.0.0"); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("getRelease() after removal = %v, want %v", err, sql.ErrNoRows)

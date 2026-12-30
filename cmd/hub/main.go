@@ -70,7 +70,7 @@ func maxArchiveSize() (int64, error) {
 	n, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || n <= 0 {
 		return 0, crex.Fail(nil).
-			Description("cannot read the archive size limit").
+			Description("failed to read the archive size limit").
 			Reason("%s is %q, which is not a positive whole number of bytes", crex.Safe(envMaxArchiveSize), value).
 			Recovery("Set %s to a positive whole number of bytes, or unset it to use the default of %d bytes.", crex.Safe(envMaxArchiveSize), crex.Safe(defaultMaxArchiveSize)).
 			Blame(crex.BlameUser).
@@ -112,7 +112,7 @@ func serve() error {
 	handler, err := server.NewHandler(reg, limit)
 	if err != nil {
 		return crex.From(err).
-			Description("cannot create the request handler").
+			Description("failed to create the request handler").
 			Err()
 	}
 	return run(newServer(handler), limit)
@@ -134,13 +134,13 @@ func run(srv *http.Server, limit int64) error {
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Description("cannot listen for the registry API").
+			Description("failed to listen for the registry API").
 			Detail("address", srv.Addr).
 			Err()
 	}
 	if err := xhttp.Serve(ctx, srv, ln, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).
-			Description("cannot serve the registry API").
+			Description("failed to serve the registry API").
 			Detail("address", srv.Addr).
 			Err()
 	}
@@ -152,7 +152,7 @@ func openDB() (*sql.DB, error) {
 	db, err := sql.Open("sqlite", fmt.Sprintf("%s?_pragma=foreign_keys(1)", dbPath()))
 	if err != nil {
 		return nil, crex.From(err).
-			Description("cannot open the database").
+			Description("failed to open the database").
 			Detail("path", dbPath()).
 			Err()
 	}
@@ -163,7 +163,7 @@ func openDB() (*sql.DB, error) {
 func closeDB(db *sql.DB) {
 	if err := db.Close(); err != nil {
 		crex.LogError(context.Background(), crex.From(crex.Explain(err)).
-			Description("cannot close the database").
+			Description("failed to close the database").
 			Detail("path", dbPath()).
 			Err())
 	}
@@ -174,7 +174,7 @@ func openStore(db *sql.DB) (*store.SQLStore, error) {
 	root := archiveRoot()
 	if err := os.MkdirAll(root, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
-			Description("cannot create the archive directory").
+			Description("failed to create the archive directory").
 			Reason("%s could not be created", root).
 			Recovery("Set %s to a directory hub can create and write, then restart hub.", crex.Safe(envArchiveRoot)).
 			Err()
@@ -182,7 +182,7 @@ func openStore(db *sql.DB) (*store.SQLStore, error) {
 	reg, err := store.New(context.Background(), db, root)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
-			Description("cannot open the registry store").
+			Description("failed to open the registry store").
 			Detail("path", dbPath()).
 			Err()
 	}

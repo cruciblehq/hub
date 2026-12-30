@@ -88,28 +88,28 @@ func TestUpdateNamespace_NotFound(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveNamespace(t *testing.T) {
+func TestDeleteNamespace(t *testing.T) {
 	_, client := newStoreServer(t)
 	ctx := context.Background()
 	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := client.RemoveNamespace(ctx, "crucible"); err != nil {
-		t.Fatalf("RemoveNamespace() = %v", err)
+	if err := client.DeleteNamespace(ctx, "crucible"); err != nil {
+		t.Fatalf("DeleteNamespace() = %v", err)
 	}
 	_, err := client.ReadNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveNamespace_NotFound(t *testing.T) {
+func TestDeleteNamespace_NotFound(t *testing.T) {
 	_, client := newStoreServer(t)
 
-	err := client.RemoveNamespace(context.Background(), "crucible")
+	err := client.DeleteNamespace(context.Background(), "crucible")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveNamespace_NotEmpty(t *testing.T) {
+func TestDeleteNamespace_NotEmpty(t *testing.T) {
 	_, client := newStoreServer(t)
 	ctx := context.Background()
 	if _, err := client.CreateNamespace(ctx, "crucible", registry.NamespaceInfo{}); err != nil {
@@ -119,7 +119,7 @@ func TestRemoveNamespace_NotEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := client.RemoveNamespace(ctx, "crucible")
+	err := client.DeleteNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNamespaceNotEmpty)
 }
 

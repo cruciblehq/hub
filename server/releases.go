@@ -66,15 +66,15 @@ func (h *Handler) makeReleasePublic(w http.ResponseWriter, r *http.Request) {
 	xhttp.Write(w, registry.MediaTypeRelease, registry.BodyFormat, http.StatusOK, rel)
 }
 
-// Permanently removes a release.
+// Permanently deletes a release.
 //
-// A public release cannot be removed. Removing a release that does not exist
+// A public release cannot be deleted. Deleting a release that does not exist
 // fails.
-func (h *Handler) removeRelease(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) deleteRelease(w http.ResponseWriter, r *http.Request) {
 	namespace := r.PathValue(registry.ParamNamespace)
 	resource := r.PathValue(registry.ParamResource)
 	version := r.PathValue(registry.ParamVersion)
-	if err := h.registry.RemoveRelease(r.Context(), namespace, resource, version); err != nil {
+	if err := h.registry.DeleteRelease(r.Context(), namespace, resource, version); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -158,7 +158,7 @@ func (h *Handler) exportRelease(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(xhttp.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
 	if _, err := io.Copy(w, archive); err != nil {
 		logFailure(r, crex.From(err).
-			Description("cannot send the archive").
+			Description("failed to send the archive").
 			Recovery("The client can download the archive again. If it keeps failing, check that the archive file can be read.").
 			Err())
 	}

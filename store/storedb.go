@@ -96,13 +96,13 @@ func updateNamespace(ctx context.Context, q queryer, namespace string, update re
 
 // Executes a DELETE statement for a namespace.
 //
-// A failure wraps the database error with the namespace it could not remove.
-// Foreign key constraints also prevent removal if the namespace contains
-// resources, but [SQLStore.RemoveNamespace] checks for them first.
-func removeNamespace(ctx context.Context, q queryer, namespace string) error {
-	if _, err := q.ExecContext(ctx, sqlNamespacesRemove, namespace); err != nil {
+// A failure wraps the database error with the namespace it could not delete.
+// Foreign key constraints also prevent deletion if the namespace contains
+// resources, but [SQLStore.DeleteNamespace] checks for them first.
+func deleteNamespace(ctx context.Context, q queryer, namespace string) error {
+	if _, err := q.ExecContext(ctx, sqlNamespacesDelete, namespace); err != nil {
 		return crex.From(err).
-			Reason("namespace %q could not be removed from the database", namespace).
+			Reason("namespace %q could not be deleted from the database", namespace).
 			Err()
 	}
 	return nil
@@ -192,12 +192,12 @@ func updateResource(ctx context.Context, q queryer, namespace, resource string, 
 
 // Executes a DELETE statement for a resource.
 //
-// A failure wraps the database error with the resource it could not remove.
-// Foreign key constraints prevent removal if the resource contains releases.
-func removeResource(ctx context.Context, q queryer, namespace, resource string) error {
-	if _, err := q.ExecContext(ctx, sqlResourcesRemove, namespace, resource); err != nil {
+// A failure wraps the database error with the resource it could not delete.
+// Foreign key constraints prevent deletion if the resource contains releases.
+func deleteResource(ctx context.Context, q queryer, namespace, resource string) error {
+	if _, err := q.ExecContext(ctx, sqlResourcesDelete, namespace, resource); err != nil {
 		return crex.From(err).
-			Reason("resource %s/%s could not be removed from the database", namespace, resource).
+			Reason("resource %s/%s could not be deleted from the database", namespace, resource).
 			Err()
 	}
 	return nil
@@ -260,7 +260,7 @@ func getArchivePath(ctx context.Context, q queryer, namespace, resource, version
 //
 // Also sets the resource's latest version to this release's version when
 // it is higher than the current one. Run it in a transaction so both changes
-// are written together. Public releases are never removed, so the latest
+// are written together. Public releases are never deleted, so the latest
 // version only ever increases. Returns sql.ErrNoRows if the release does not
 // exist. Any other failure wraps the database error with what it could not
 // read or write.
@@ -296,11 +296,11 @@ func makePublic(ctx context.Context, q queryer, namespace, resource, version str
 
 // Executes a DELETE statement for a release.
 //
-// A failure wraps the database error with the release it could not remove.
-func removeRelease(ctx context.Context, q queryer, namespace, resource, version string) error {
-	if _, err := q.ExecContext(ctx, sqlReleasesRemove, namespace, resource, version); err != nil {
+// A failure wraps the database error with the release it could not delete.
+func deleteRelease(ctx context.Context, q queryer, namespace, resource, version string) error {
+	if _, err := q.ExecContext(ctx, sqlReleasesDelete, namespace, resource, version); err != nil {
 		return crex.From(err).
-			Reason("release %s of %s/%s could not be removed from the database", version, namespace, resource).
+			Reason("release %s of %s/%s could not be deleted from the database", version, namespace, resource).
 			Err()
 	}
 	return nil

@@ -280,39 +280,39 @@ func TestMakeReleasePublicBelowPublicOnSameLine(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeReleaseSuperseded)
 }
 
-func TestRemoveReleasePublicIsRefused(t *testing.T) {
+func TestDeleteReleasePublicIsRefused(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", true)
 
-	err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0")
+	err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeReleasePublic)
 }
 
-func TestRemoveReleasePrivate(t *testing.T) {
+func TestDeleteReleasePrivate(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
 
-	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
-		t.Fatalf("remove: %v", err)
+	if err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
+		t.Fatalf("delete: %v", err)
 	}
 }
 
-func TestRemoveReleaseCanonicalVersion(t *testing.T) {
+func TestDeleteReleaseCanonicalVersion(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
 
-	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "v0.2.0+a"); err != nil {
-		t.Fatalf("remove: %v", err)
+	if err := s.DeleteRelease(ctx, "crucible", "machine-default", "v0.2.0+a"); err != nil {
+		t.Fatalf("delete: %v", err)
 	}
 	_, err := s.ReadRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveReleaseVersionCanBeReused(t *testing.T) {
+func TestDeleteReleaseVersionCanBeReused(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
-	if err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
-		t.Fatalf("remove: %v", err)
+	if err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0"); err != nil {
+		t.Fatalf("delete: %v", err)
 	}
 
 	if _, err := s.CreateRelease(ctx, "crucible", "machine-default", "0.2.0", registry.ReleaseInfo{}, otherMachineBuild(t, "0.2.0")); err != nil {
@@ -336,17 +336,17 @@ func TestMakeReleasePublicCanonicalVersion(t *testing.T) {
 	}
 }
 
-func TestRemoveReleaseMissing(t *testing.T) {
+func TestDeleteReleaseMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveRelease(ctx, "crucible", "machine-default", "0.2.0")
+	err := s.DeleteRelease(ctx, "crucible", "machine-default", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveReleaseMissingResource(t *testing.T) {
+func TestDeleteReleaseMissingResource(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveRelease(ctx, "crucible", "missing", "0.2.0")
+	err := s.DeleteRelease(ctx, "crucible", "missing", "0.2.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
@@ -741,35 +741,35 @@ func TestReadResourceReleaseCount(t *testing.T) {
 	}
 }
 
-func TestRemoveResourceWithReleases(t *testing.T) {
+func TestDeleteResourceWithReleases(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 	pushRelease(t, s, ctx, "0.2.0", false)
 
-	err := s.RemoveResource(ctx, "crucible", "machine-default")
+	err := s.DeleteResource(ctx, "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeResourceNotEmpty)
 }
 
-func TestRemoveResourceEmpty(t *testing.T) {
+func TestDeleteResourceEmpty(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	if err := s.RemoveResource(ctx, "crucible", "machine-default"); err != nil {
+	if err := s.DeleteResource(ctx, "crucible", "machine-default"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	_, err := s.ReadResource(ctx, "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveResourceMissing(t *testing.T) {
+func TestDeleteResourceMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveResource(ctx, "crucible", "missing")
+	err := s.DeleteResource(ctx, "crucible", "missing")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveResourceMissingNamespace(t *testing.T) {
+func TestDeleteResourceMissingNamespace(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveResource(ctx, "missing", "machine-default")
+	err := s.DeleteResource(ctx, "missing", "machine-default")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
@@ -838,37 +838,37 @@ func TestCreateResourceInvalidName(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeBadRequest)
 }
 
-func TestRemoveNamespaceWithResources(t *testing.T) {
+func TestDeleteNamespaceWithResources(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveNamespace(ctx, "crucible")
+	err := s.DeleteNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNamespaceNotEmpty)
 }
 
-func TestRemoveNamespaceEmpty(t *testing.T) {
+func TestDeleteNamespaceEmpty(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
-	if err := s.RemoveResource(ctx, "crucible", "machine-default"); err != nil {
-		t.Fatalf("remove resource: %v", err)
+	if err := s.DeleteResource(ctx, "crucible", "machine-default"); err != nil {
+		t.Fatalf("delete resource: %v", err)
 	}
 
-	if err := s.RemoveNamespace(ctx, "crucible"); err != nil {
-		t.Fatalf("remove: %v", err)
+	if err := s.DeleteNamespace(ctx, "crucible"); err != nil {
+		t.Fatalf("delete: %v", err)
 	}
 	_, err := s.ReadNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveNamespaceMissing(t *testing.T) {
+func TestDeleteNamespaceMissing(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveNamespace(ctx, "missing")
+	err := s.DeleteNamespace(ctx, "missing")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveNamespaceWithResourcesKeepsNamespace(t *testing.T) {
+func TestDeleteNamespaceWithResourcesKeepsNamespace(t *testing.T) {
 	s, _, ctx := newStoreForTest(t)
 
-	err := s.RemoveNamespace(ctx, "crucible")
+	err := s.DeleteNamespace(ctx, "crucible")
 	assertCode(t, err, registry.ErrorCodeNamespaceNotEmpty)
 	if _, err := s.ReadNamespace(ctx, "crucible"); err != nil {
 		t.Errorf("ReadNamespace() = %v, want nil", err)

@@ -6,7 +6,7 @@ import _ "embed"
 // Schema definition for creating all registry tables.
 //
 // All foreign key constraints use ON DELETE RESTRICT to prevent accidental
-// data loss. Removal must be done bottom-up (releases first, then resources,
+// data loss. Deletion must be done bottom-up (releases first, then resources,
 // then namespaces).
 //
 // Archive data is stored within the releases table (digest, size, path). A
@@ -25,8 +25,8 @@ var (
 	sqlNamespacesList string // List all namespaces
 	//go:embed sql/namespaces/update.sql
 	sqlNamespacesUpdate string // Update namespace description
-	//go:embed sql/namespaces/remove.sql
-	sqlNamespacesRemove string // Remove namespace (requires no resources)
+	//go:embed sql/namespaces/delete.sql
+	sqlNamespacesDelete string // Delete namespace (requires no resources)
 )
 
 // Statements on resources.
@@ -43,8 +43,8 @@ var (
 	sqlResourcesList string // List resources in namespace
 	//go:embed sql/resources/update.sql
 	sqlResourcesUpdate string // Update resource description
-	//go:embed sql/resources/remove.sql
-	sqlResourcesRemove string // Remove resource (requires no releases)
+	//go:embed sql/resources/delete.sql
+	sqlResourcesDelete string // Delete resource (requires no releases)
 )
 
 // Statements on releases.
@@ -61,6 +61,6 @@ var (
 	sqlReleasesListPublic string // List versions of public releases for resource
 	//go:embed sql/releases/make_public.sql
 	sqlReleasesMakePublic string // Make release public
-	//go:embed sql/releases/remove.sql
-	sqlReleasesRemove string // Remove release
+	//go:embed sql/releases/delete.sql
+	sqlReleasesDelete string // Delete release
 )

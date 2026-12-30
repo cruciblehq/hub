@@ -24,7 +24,7 @@ func describedFailure(err error) error {
 		return err
 	}
 	return crex.From(err).
-		Description("cannot handle the request").
+		Description("failed to handle the request").
 		Err()
 }
 

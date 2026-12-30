@@ -20,11 +20,11 @@ import (
 const (
 	errMsgNamespaceNotFound = "namespace not found"
 	errMsgNamespaceExists   = "namespace already exists"
-	errMsgNamespaceNotEmpty = "namespace has resources and cannot be removed"
+	errMsgNamespaceNotEmpty = "namespace has resources and cannot be deleted"
 
 	errMsgResourceNotFound = "resource not found"
 	errMsgResourceExists   = "resource already exists"
-	errMsgResourceNotEmpty = "resource has releases and cannot be removed"
+	errMsgResourceNotEmpty = "resource has releases and cannot be deleted"
 
 	errMsgReleaseNotFound   = "release not found"
 	errMsgReleaseExists     = "the resource already has a release with this version"
@@ -36,7 +36,7 @@ const (
 // Description and recovery of the failures of removing archive files that no
 // release uses.
 const (
-	descRemoveArchive = "cannot remove an archive file that no release uses"
+	descRemoveArchive = "failed to remove an archive file that no release uses"
 	recoveryOrphans   = "hub removes archive files that no release uses the next time it starts. If it keeps failing, check that the archive directory can be read and written."
 )
 
@@ -87,7 +87,7 @@ func New(ctx context.Context, db *sql.DB, archiveRoot string) (*SQLStore, error)
 	}
 
 	if err := s.pruneArchiveFiles(ctx); err != nil {
-		logFailure(ctx, "cannot remove orphan archive files", recoveryOrphans, err)
+		logFailure(ctx, "failed to remove orphan archive files", recoveryOrphans, err)
 	}
 
 	return s, nil
@@ -159,13 +159,13 @@ func (s *SQLStore) UpdateNamespace(ctx context.Context, namespace string, update
 	return ns, nil
 }
 
-// Permanently removes a namespace.
+// Permanently deletes a namespace.
 //
-// The check for resources and the removal run in one transaction, so a resource
+// The check for resources and the deletion run in one transaction, so a resource
 // created at the same time cannot be left without its namespace. A namespace
 // that has resources fails with [registry.ErrorCodeNamespaceNotEmpty], and a
 // missing namespace with [registry.ErrorCodeNotFound].
-func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error {
+func (s *SQLStore) DeleteNamespace(ctx context.Context, namespace string) error {
 	if err := checkNamespace(namespace); err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func (s *SQLStore) RemoveNamespace(ctx context.Context, namespace string) error 
 		}
 	}
 
-	if err := removeNamespace(ctx, tx, namespace); err != nil {
+	if err := deleteNamespace(ctx, tx, namespace); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -235,7 +235,7 @@ func (s *SQLStore) ListNamespaces(ctx context.Context, page registry.Page) (*reg
 // Creates resource in namespace.
 //
 // The foreign key on the namespace refuses the insert when the namespace does
-// not exist, even when it is removed at the same time. A resource that exists
+// not exist, even when it is deleted at the same time. A resource that exists
 // fails with [registry.ErrorCodeResourceExists], and a missing namespace with
 // [registry.ErrorCodeNotFound].
 func (s *SQLStore) CreateResource(ctx context.Context, namespace, resource string, info registry.ResourceInfo) (*registry.Resource, error) {
@@ -319,12 +319,12 @@ func (s *SQLStore) UpdateResource(ctx context.Context, namespace, resource strin
 	return res, nil
 }
 
-// Permanently removes a resource.
+// Permanently deletes a resource.
 //
-// The check for releases and the removal run in one transaction. A resource
+// The check for releases and the deletion run in one transaction. A resource
 // that has releases fails with [registry.ErrorCodeResourceNotEmpty], and a
 // missing namespace or resource with [registry.ErrorCodeNotFound].
-func (s *SQLStore) RemoveResource(ctx context.Context, namespace, resource string) error {
+func (s *SQLStore) DeleteResource(ctx context.Context, namespace, resource string) error {
 	if err := checkResource(namespace, resource); err != nil {
 		return err
 	}
@@ -354,7 +354,7 @@ func (s *SQLStore) RemoveResource(ctx context.Context, namespace, resource strin
 		}
 	}
 
-	if err := removeResource(ctx, tx, namespace, resource); err != nil {
+	if err := deleteResource(ctx, tx, namespace, resource); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -521,13 +521,13 @@ func (s *SQLStore) checkReleaseLine(ctx context.Context, q queryer, namespace, r
 	return nil
 }
 
-// Permanently removes a release.
+// Permanently deletes a release.
 //
-// The check and the removal run in one transaction. The archive file is
+// The check and the deletion run in one transaction. The archive file is
 // removed after the commit. A public release fails with
 // [registry.ErrorCodeReleasePublic], and a missing namespace, resource, or
 // release with [registry.ErrorCodeNotFound].
-func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, version string) error {
+func (s *SQLStore) DeleteRelease(ctx context.Context, namespace, resource, version string) error {
 	version, err := checkRelease(namespace, resource, version)
 	if err != nil {
 		return err
@@ -550,7 +550,7 @@ func (s *SQLStore) RemoveRelease(ctx context.Context, namespace, resource, versi
 		return err
 	}
 
-	if err := removeRelease(ctx, tx, namespace, resource, version); err != nil {
+	if err := deleteRelease(ctx, tx, namespace, resource, version); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

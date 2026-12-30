@@ -279,19 +279,19 @@ func TestMakeReleasePublic_AlreadyPublic(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeReleasePublic)
 }
 
-func TestRemoveRelease(t *testing.T) {
+func TestDeleteRelease(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 	ctx := context.Background()
 	createRelease(t, client, "1.0.0")
 
-	if err := client.RemoveRelease(ctx, "crucible", "machine-default", "1.0.0"); err != nil {
-		t.Fatalf("RemoveRelease() = %v", err)
+	if err := client.DeleteRelease(ctx, "crucible", "machine-default", "1.0.0"); err != nil {
+		t.Fatalf("DeleteRelease() = %v", err)
 	}
 	_, err := client.ReadRelease(ctx, "crucible", "machine-default", "1.0.0")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveRelease_Public(t *testing.T) {
+func TestDeleteRelease_Public(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 	ctx := context.Background()
 	createRelease(t, client, "1.0.0")
@@ -299,7 +299,7 @@ func TestRemoveRelease_Public(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := client.RemoveRelease(ctx, "crucible", "machine-default", "1.0.0")
+	err := client.DeleteRelease(ctx, "crucible", "machine-default", "1.0.0")
 	assertCode(t, err, registry.ErrorCodeReleasePublic)
 }
 

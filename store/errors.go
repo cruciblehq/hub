@@ -3,5 +3,5 @@ package store
 import "github.com/cruciblehq/crux/crex"
 
 var (
-	ErrReceiveArchive = crex.New("cannot receive archive")
+	ErrReceiveArchive = crex.New("failed to receive archive")
 )

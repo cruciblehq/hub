@@ -107,32 +107,32 @@ func TestUpdateResource_NotFound(t *testing.T) {
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveResource(t *testing.T) {
+func TestDeleteResource(t *testing.T) {
 	client := newNamespaceClient(t)
 	ctx := context.Background()
 	if _, err := client.CreateResource(ctx, "crucible", "machine-default", registry.ResourceInfo{Type: "machine"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := client.RemoveResource(ctx, "crucible", "machine-default"); err != nil {
-		t.Fatalf("RemoveResource() = %v", err)
+	if err := client.DeleteResource(ctx, "crucible", "machine-default"); err != nil {
+		t.Fatalf("DeleteResource() = %v", err)
 	}
 	_, err := client.ReadResource(ctx, "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveResource_NotFound(t *testing.T) {
+func TestDeleteResource_NotFound(t *testing.T) {
 	client := newNamespaceClient(t)
 
-	err := client.RemoveResource(context.Background(), "crucible", "machine-default")
+	err := client.DeleteResource(context.Background(), "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeNotFound)
 }
 
-func TestRemoveResource_NotEmpty(t *testing.T) {
+func TestDeleteResource_NotEmpty(t *testing.T) {
 	_, client := newResourceServer(t, testMaxArchiveSize)
 	createRelease(t, client, "1.0.0")
 
-	err := client.RemoveResource(context.Background(), "crucible", "machine-default")
+	err := client.DeleteResource(context.Background(), "crucible", "machine-default")
 	assertCode(t, err, registry.ErrorCodeResourceNotEmpty)
 }
 
